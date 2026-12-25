@@ -21,7 +21,7 @@ const PLACE: Hints<Scene['place']> = {
 const THING: Hints<Scene['things'][number]> = {
   cat: 'cat|kitten|pusa|kuting', dog: 'dog|puppy|aso|tuta', bird: 'bird|birds|ibon',
   cake: 'cake|birthday|kaarawan|bday', cup: 'coffee|kape|tea|tsaa|milk tea',
-  meal: 'eat|ate|kumain|lunch|dinner|breakfast|tanghalian|hapunan|almusal|food|pagkain|rice|kanin|ulam|cook|cooked|nagluto',
+  meal: 'eat|ate|kumain|lunch|dinner|breakfast|tanghalian|hapunan|almusal|food|pagkain|rice|kanin|ulam',
   friends: 'friend|friends|kaibigan|barkada|family|pamilya|cousins|mama|papa|nanay|tatay|kapatid|reunion',
   person: 'girlfriend|boyfriend|wife|husband|asawa|jowa|alone|mag-isa',
   laptop: 'laptop|computer|coding|code|work|trabaho|program', phone: 'phone|call|called|tawag|text|chat|video call',

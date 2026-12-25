@@ -15,6 +15,7 @@ const PATHS = {
   stop: 'M7 7h10v10H7Z',
   save: 'M12 4v11M7 10l5 5l5-5M5 20h14',
   bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  check: 'M5 12.500l4.500 4.500L19 7',
   picture: 'M4 5h16v14H4ZM4 16l5-5l4 4l3-3l4 4M15 9h.01',
 } as const
 
@@ -35,9 +36,14 @@ export function toast(message: string) {
   hiding = setTimeout(() => live.classList.remove('show'), 5000)
 }
 
+/** An iPhone-style block of rows. */
+export const group = (title: string, ...rows: HTMLElement[]) => h('section', { class: 'section' }, title && h('h2', {}, title), h('div', { class: 'group' }, ...rows))
+export const rowLink = (label: string, value: string, href: string) =>
+  h('a', { class: 'item', href }, h('span', {}, label), h('span', { class: 'value' }, value), icon('next'))
+
 export type Sheet = { close: () => void; el: HTMLDialogElement }
 
-export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[], options: { kind?: string; canClose?: () => boolean } = {}): Sheet {
+export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[], options: { kind?: string; canClose?: () => boolean; action?: (sheet: Sheet) => HTMLElement } = {}): Sheet {
   const el = h('dialog', { class: `sheet ${options.kind ?? ''}`, 'aria-label': title })
   const sheet: Sheet = {
     el,
@@ -53,7 +59,7 @@ export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[
     ask()
   })
   el.append(
-    h('header', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'quiet', type: 'button', onClick: ask }, 'Close')),
+    h('header', { class: 'sheet-head' }, h('button', { class: 'text', type: 'button', onClick: ask }, options.action ? 'Cancel' : 'Close'), h('h2', {}, title), options.action?.(sheet) ?? h('span')),
     ...build(sheet).filter((x) => x !== null),
   )
   document.body.append(el)
@@ -63,7 +69,7 @@ export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[
 
 export function confirmSheet(title: string, message: string, yes: string, no = 'Keep it'): Promise<boolean> {
   return new Promise((answer) => {
-    const el = h('dialog', { class: 'sheet small', 'aria-label': title })
+    const el = h('dialog', { class: 'alert', 'aria-label': title })
     const done = (value: boolean) => {
       el.close()
       el.remove()
@@ -74,7 +80,7 @@ export function confirmSheet(title: string, message: string, yes: string, no = '
       done(false)
     })
     el.append(h('h2', {}, title), h('p', {}, message),
-      h('div', { class: 'row' }, h('button', { class: 'plain', type: 'button', onClick: () => done(false) }, no), h('button', { class: 'danger', type: 'button', onClick: () => done(true) }, yes)))
+      h('div', { class: 'answers' }, h('button', { type: 'button', onClick: () => done(false) }, no), h('button', { class: 'danger', type: 'button', onClick: () => done(true) }, yes)))
     document.body.append(el)
     el.showModal()
   })

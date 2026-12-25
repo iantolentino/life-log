@@ -1,14 +1,16 @@
 import { newPicture, processEntry } from '../ai/process.js'
-import { dayKey, isDayKey, longDay } from '../dates.js'
+import { dayKey, isDayKey, shortDay } from '../dates.js'
 import { getDay, letAppChooseScene, moveEntry, patchEntry, saveScene } from '../db.js'
 import { h } from '../dom.js'
 import { saveWriting } from '../entries.js'
-import { drawScene } from '../scene/draw.js'
-import { MAX_THINGS, MOODS, PLACES, SKIES, THINGS, WEATHERS, type Scene } from '../scene/parts.js'
+import { ACT_NAMES, act, actOf, sceneFor } from '../doodle/acts.js'
+import { doodle, moodFace } from '../doodle/draw.js'
+import { MOODS } from '../scene/parts.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
 import { whenOf } from '../ai/process.js'
 import type { Entry } from '../types.js'
 import { actionButton, confirmSheet, openSheet, toast } from './kit.js'
+import { look } from './theme.js'
 
 const askToLeave = (changed: () => boolean, close: () => void) => () => {
   if (!changed()) return true
@@ -21,9 +23,9 @@ const field = (label: string, input: HTMLElement, hint?: string) => h('label', {
 export function writeSheet(day: string, onSaved: () => void) {
   const words = h('textarea', { rows: 9, maxlength: 20000 })
   const error = h('p', { class: 'error', role: 'alert' })
-  const sheet = openSheet(day === dayKey() ? 'Write about today' : `Write about ${longDay(day)}`, (me) => [
-    field('What happened?', words), error,
-    actionButton('Save entry', 'Saving…', async () => {
+  const sheet = openSheet(day === dayKey() ? 'Write about today' : shortDay(day), () => [field('What happened?', words), error], {
+    canClose: askToLeave(() => words.value.trim() !== '', () => sheet.close()),
+    action: (me) => actionButton('Save', 'Saving…', async () => {
       const text = words.value.trim()
       error.textContent = text ? '' : 'Write a few words first.'
       if (!text) return words.focus()
@@ -31,8 +33,8 @@ export function writeSheet(day: string, onSaved: () => void) {
       me.close()
       toast('Saved on this phone.')
       onSaved()
-    }),
-  ], { canClose: askToLeave(() => words.value.trim() !== '', () => sheet.close()) })
+    }, 'text strong'),
+  })
   words.focus()
 }
 
@@ -42,9 +44,9 @@ export function editSheet(entry: Entry) {
   const day = h('input', { type: 'date', value: entry.day, max: dayKey() })
   const error = h('p', { class: 'error', role: 'alert' })
   const changed = () => title.value !== entry.title || words.value !== entry.text || day.value !== entry.day
-  const sheet = openSheet('Edit entry', (me) => [
-    field('Title', title), field('Words', words), field('Day', day), error,
-    actionButton('Save changes', 'Saving…', async () => {
+  const sheet = openSheet('Edit entry', () => [field('Title', title), field('Words', words), field('Day', day), error], {
+    canClose: askToLeave(changed, () => sheet.close()),
+    action: (me) => actionButton('Save', 'Saving…', async () => {
       error.textContent = !isDayKey(day.value) || day.value > dayKey() ? 'Pick today or an earlier day.' : ''
       if (error.textContent) return
       const text = words.value.trim()
@@ -64,51 +66,58 @@ export function editSheet(entry: Entry) {
       me.close()
       toast('Changes saved.')
       if (day.value !== entry.day) location.hash = `#/day/${day.value}`
-    }),
-  ], { canClose: askToLeave(changed, () => sheet.close()) })
+    }, 'text strong'),
+  })
 }
 
-const LABELS: Record<string, string> = { office: 'work', cafe: 'café' }
-const nice = (value: string) => (LABELS[value] ?? value).replace(/^./, (c) => c.toUpperCase())
+const nice = (value: string) => value.replace(/^./, (c) => c.toUpperCase())
 
 export async function pictureSheet(day: string) {
   const current = await getDay(day)
   if (!current) return
-  let scene: Scene = structuredClone(current.scene)
-  const stage = h('div', { class: 'stage' })
-  const show = () => stage.replaceChildren(drawScene(scene, day))
+  const who = look().character
+  let doing = actOf(current.scene)
+  let mood = current.scene.mood
+  const scene = () => (doing === actOf(current.scene) ? { ...current.scene, mood } : sceneFor(doing, mood, current.scene))
+  const stage = h('div', { class: 'stage small' })
+  const show = () => stage.replaceChildren(doodle(scene(), day, { who, size: 'm', moving: true }))
   show()
+  const pick = (group: string, name: string, on: boolean, picture: SVGElement, choose: () => void) =>
+    h('label', { class: 'pick' }, h('input', { type: 'radio', name: group, checked: on, 'aria-label': name, onChange: () => (choose(), show()) }), h('span', { class: 'face' }, picture, h('b', {}, name)))
 
-  const single = <K extends 'sky' | 'weather' | 'place' | 'mood'>(label: string, key: K, values: readonly Scene[K][]) =>
-    h('fieldset', {}, h('legend', {}, label), h('div', { class: 'choices' }, ...values.map((v) =>
-      h('label', { class: 'choice' }, h('input', { type: 'radio', name: key, value: v, checked: scene[key] === v, onChange: () => ((scene = { ...scene, [key]: v }), show()) }), h('span', {}, nice(v))))))
-
-  const boxes = THINGS.map((v) => h('input', { type: 'checkbox', value: v, checked: scene.things.includes(v) }))
-  const limit = () => boxes.forEach((b) => (b.disabled = !b.checked && scene.things.length >= MAX_THINGS))
-  boxes.forEach((b) => b.addEventListener('change', () => {
-    const thing = b.value as Scene['things'][number]
-    scene = { ...scene, things: b.checked ? [...scene.things, thing] : scene.things.filter((t) => t !== thing) }
-    limit()
-    show()
-  }))
-  limit()
-
-  openSheet('Change the picture', (me) => [
+  openSheet('Change the doodle', (me) => [
     stage,
-    h('div', { class: 'row sticky' },
-      actionButton('Choose for me', 'Choosing…', async () => {
-        await letAppChooseScene(day)
-        await newPicture(day)
-        const fresh = await getDay(day)
-        me.close()
-        toast(JSON.stringify(fresh?.scene) === JSON.stringify(current.scene) ? 'The same picture still fits this day best.' : 'Here is a new picture.')
-      }, 'plain'),
-      actionButton('Use this picture', 'Saving…', async () => {
-        await saveScene({ day, scene, chosen: true })
-        me.close()
-        toast('Picture changed.')
-      })),
-    single('Place', 'place', PLACES), single('Time', 'sky', SKIES), single('Weather', 'weather', WEATHERS), single('Mood', 'mood', MOODS),
-    h('fieldset', {}, h('legend', {}, `Things (up to ${MAX_THINGS})`), h('div', { class: 'choices' }, ...boxes.map((b) => h('label', { class: 'choice' }, b, h('span', {}, nice(b.value)))))),
-  ], { kind: 'tall' })
+    h('section', { class: 'section' }, h('h2', {}, 'How it felt'), h('div', { class: 'designs four', role: 'radiogroup', 'aria-label': 'How it felt' },
+      ...MOODS.map((m) => pick('mood', nice(m), m === mood, moodFace(m, who), () => (mood = m))))),
+    h('section', { class: 'section' }, h('h2', {}, 'What you did'), h('div', { class: 'designs three', role: 'radiogroup', 'aria-label': 'What you did' },
+      ...ACT_NAMES.map((name) => pick('act', act(name).name, name === doing, doodle(sceneFor(name, 'calm', current.scene), name, { who }), () => (doing = name))))),
+    actionButton('Let the app choose', 'Choosing…', async () => {
+      await letAppChooseScene(day)
+      await newPicture(day)
+      const fresh = await getDay(day)
+      me.close()
+      toast(JSON.stringify(fresh?.scene) === JSON.stringify(current.scene) ? 'The same doodle still fits this day best.' : 'Here is a new doodle.')
+    }, 'plain'),
+  ], {
+    kind: 'tall',
+    action: (me) => actionButton('Use', 'Saving…', async () => {
+      await saveScene({ day, scene: scene(), chosen: true })
+      me.close()
+      toast('Doodle changed.')
+    }, 'text strong'),
+  })
+}
+
+/** For calendars that only show days with an entry: a way to reach a day that was missed. */
+export function otherDaySheet() {
+  const day = h('input', { type: 'date', value: dayKey(), max: dayKey() })
+  const error = h('p', { class: 'error', role: 'alert' })
+  openSheet('Open a day', () => [field('Which day?', day), error], {
+    action: (me) => actionButton('Open', 'Opening…', async () => {
+      error.textContent = !isDayKey(day.value) || day.value > dayKey() ? 'Pick today or an earlier day.' : ''
+      if (error.textContent) return
+      me.close()
+      location.hash = `#/day/${day.value}`
+    }, 'text strong'),
+  })
 }

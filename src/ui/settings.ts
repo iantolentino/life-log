@@ -1,36 +1,159 @@
 import { processWaiting } from '../ai/process.js'
 import { AiError, checkKey } from '../ai/providers.js'
 import { BackupError, giveFile, makeBackup, makeText, openBackup } from '../backup.js'
-import { dayKey, longDay } from '../dates.js'
-import { countEntries, deleteEverything, getSettings, saveSettings } from '../db.js'
+import { dayKey, longDay, shortDay } from '../dates.js'
+import { countEntries, deleteEverything, findEntries, getSettings, saveSettings } from '../db.js'
 import { h } from '../dom.js'
+import { ACT_NAMES, sceneFor } from '../doodle/acts.js'
+import { calendar, type Cell } from '../doodle/calendars.js'
+import { doodle } from '../doodle/draw.js'
+import { CALENDARS, CHARACTERS, DESIGNS, PALETTES, designOf, type Calendar, type Character, type Colors } from '../doodle/look.js'
+import { MOODS, type Scene } from '../scene/parts.js'
 import type { Settings } from '../types.js'
-import { actionButton, confirmSheet, openSheet, toast } from './kit.js'
-import type { View } from './views.js'
+import { actionButton, confirmSheet, group, icon, openSheet, rowLink, toast } from './kit.js'
+import { changeLook, loadLook, look, paint } from './theme.js'
+import { lostView, type View } from './views.js'
 
 type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
 
-const SERVICES: { name: KeyName; label: string; does: string; link: string; where: string }[] = [
-  { name: 'groqKey', label: 'Groq', does: 'Start with this one. It writes down your voice, names the entry and picks the picture.', link: 'https://console.groq.com/keys', where: 'console.groq.com' },
-  { name: 'googleKey', label: 'Google Gemini', does: 'A backup that can do the same jobs. On the free plan, Google may use what you send to improve its products.', link: 'https://aistudio.google.com/apikey', where: 'aistudio.google.com' },
-  { name: 'nvidiaKey', label: 'NVIDIA', does: 'Names entries and picks pictures. It cannot write down your voice, so pair it with Groq or Google.', link: 'https://build.nvidia.com', where: 'build.nvidia.com' },
+const SERVICES: { name: KeyName; label: string; short: string; does: string; link: string; where: string }[] = [
+  { name: 'groqKey', label: 'Groq', short: 'Best one to start with', does: 'It writes down your voice, names the entry and picks the doodle.', link: 'https://console.groq.com/keys', where: 'console.groq.com' },
+  { name: 'googleKey', label: 'Google Gemini', short: 'Can do the same jobs', does: 'It writes down your voice, names the entry and picks the doodle. On the free plan, Google may use what you send to improve its products.', link: 'https://aistudio.google.com/apikey', where: 'aistudio.google.com' },
+  { name: 'nvidiaKey', label: 'NVIDIA', short: 'Titles and doodles only', does: 'It names entries and picks doodles. It cannot write down your voice, so use it together with Groq or Google.', link: 'https://build.nvidia.com', where: 'build.nvidia.com' },
 ]
+const LANGUAGES: Record<Settings['language'], string> = { auto: 'Detect it', tl: 'Tagalog', en: 'English' }
 
-function keyBlock(service: (typeof SERVICES)[number], settings: Settings) {
-  const box = h('div', { class: 'key' })
-  const top = () => [h('h3', {}, service.label), h('p', { class: 'hint' }, service.does)]
+const HOME = { href: '#/settings', label: 'Settings' }
+const DESIGN = { href: '#/settings/design', label: 'Design' }
+const megabytes = (bytes: number) => (bytes < 1e6 ? 'less than 1 MB' : `about ${Math.round(bytes / 1e6)} MB`)
+const entries = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`
+const note = (text: string) => h('p', { class: 'under' }, text)
 
-  const saved = (key: string) => box.replaceChildren(...top(),
-    h('div', { class: 'row between' }, h('span', {}, `Key saved, ends in ${key.slice(-4)}`), h('button', {
-      class: 'quiet', type: 'button', 'aria-label': `Remove ${service.label} key`,
+const EMPTY: Scene = { sky: 'day', weather: 'clear', place: 'home', things: [], mood: 'happy' }
+const SAMPLE: Cell[] = Array.from({ length: 20 }, (_, i) => ({
+  key: `2026-12-${String(i + 1).padStart(2, '0')}`, day: i + 1, today: false, future: false, favorite: false,
+  scene: i % 7 === 6 ? null : sceneFor(ACT_NAMES[(i * 5 + 2) % ACT_NAMES.length], MOODS[(i * 3) % MOODS.length], EMPTY),
+}))
+const CUP = sceneFor('coffee', 'happy', EMPTY)
+
+async function main(): Promise<View> {
+  const [settings, count] = await Promise.all([getSettings(), countEntries()])
+  const ready = SERVICES.filter((x) => settings[x.name])
+  const wipe = async () => {
+    if (!(await confirmSheet('Delete your whole diary?', `${entries(count)}, every recording and your keys will be gone from this phone. Only a backup can bring them back.`, 'Delete everything'))) return
+    await deleteEverything()
+    await loadLook()
+    toast('Everything is deleted from this phone.')
+    location.hash = '#/'
+  }
+  return {
+    title: 'Settings', tab: 'settings',
+    nodes: [
+      h('a', { class: 'group design-row', href: '#/settings/design' }, h('span', { class: 'thumb' }, doodle(CUP, 'settings', { who: look().character })),
+        h('span', { class: 'row-text' }, h('strong', {}, 'Design'), h('span', { class: 'hint' }, designOf(look())?.name ?? 'Your own mix')), icon('next')),
+      group('Writing down your voice',
+        rowLink('AI key', ready.length ? ready.map((x) => x.label).join(', ') : 'Not added yet', '#/settings/keys'),
+        rowLink('Language you speak', LANGUAGES[settings.language], '#/settings/language')),
+      group('Your diary',
+        rowLink('Backup', settings.lastBackupAt ? shortDay(dayKey(new Date(settings.lastBackupAt))) : 'None yet', '#/settings/backup'),
+        rowLink('Saved on this phone', entries(count), '#/settings/saved'),
+        rowLink('Privacy', '', '#/settings/privacy')),
+      h('div', { class: 'group' }, h('button', { class: 'item danger', type: 'button', onClick: wipe }, 'Delete everything')),
+    ],
+  }
+}
+
+// ---- Design
+
+const sampleCalendar = () => h('div', { class: 'sample', 'aria-hidden': 'true' }, calendar(look().calendar, look().character, SAMPLE, 2, false))
+
+function designView(): View {
+  const sample = h('div', {})
+  const mixRows = h('div', {})
+  const cards = h('div', { class: 'designs', role: 'radiogroup', 'aria-label': 'Ready-made designs' })
+  const show = () => {
+    const now = look()
+    sample.replaceChildren(sampleCalendar())
+    mixRows.replaceChildren(group('Change one part',
+      rowLink('Drawing', CHARACTERS[now.character], '#/settings/drawing'), rowLink('Calendar', CALENDARS[now.calendar], '#/settings/calendar'), rowLink('Colors and lettering', PALETTES[now.colors].name, '#/settings/colors')))
+  }
+  for (const d of DESIGNS) {
+    const input = h('input', { type: 'radio', name: 'design', checked: designOf(look()) === d, 'aria-label': d.name })
+    input.addEventListener('change', async () => {
+      await changeLook({ calendar: d.calendar, character: d.character, colors: d.colors })
+      show()
+    })
+    cards.append(paint(h('label', { class: 'pick' }, input, h('span', { class: 'face' }, doodle(CUP, d.name, { who: d.character }), h('b', {}, d.name))), d.colors))
+  }
+  show()
+  return {
+    title: 'Design', tab: 'settings', back: HOME,
+    nodes: [sample, mixRows, h('section', { class: 'section' }, h('h2', {}, 'Ready-made designs'), cards), note('Changing the design never changes your entries.')],
+  }
+}
+
+function drawingView(): View {
+  const list = h('div', { class: 'designs three', role: 'radiogroup', 'aria-label': 'Drawing' })
+  for (const [key, name] of Object.entries(CHARACTERS) as [Character, string][]) {
+    list.append(h('label', { class: 'pick' }, h('input', { type: 'radio', name: 'drawing', checked: look().character === key, 'aria-label': name, onChange: () => changeLook({ character: key }) }),
+      h('span', { class: 'face' }, doodle(CUP, `drawing${key.length}`, { who: key, alone: true }), h('b', {}, name))))
+  }
+  return { title: 'Drawing', tab: 'settings', back: DESIGN, nodes: [h('p', { class: 'hint' }, 'Who acts out your day?'), list] }
+}
+
+/** An iPhone-style list where one line is ticked. */
+function ticks<T extends string>(name: string, options: [T, string, Node?][], chosen: T, pick: (value: T) => unknown) {
+  return h('div', { class: 'group', role: 'radiogroup', 'aria-label': name }, ...options.map(([value, label, extra]) =>
+    h('label', { class: 'item tick' }, h('input', { type: 'radio', name, value, checked: value === chosen, onChange: () => pick(value) }), h('span', {}, label), extra ?? null, icon('check'))))
+}
+
+function calendarView(): View {
+  const sample = h('div', { class: 'stay' }, sampleCalendar())
+  return {
+    title: 'Calendar', tab: 'settings', back: DESIGN,
+    nodes: [sample, ticks('Calendar', Object.entries(CALENDARS) as [Calendar, string][], look().calendar, async (value) => {
+      await changeLook({ calendar: value })
+      sample.replaceChildren(sampleCalendar())
+    })],
+  }
+}
+
+function colorsView(): View {
+  const sample = h('div', { class: 'stay' }, sampleCalendar())
+  const options = (Object.keys(PALETTES) as Colors[]).map((key): [Colors, string, Node] =>
+    [key, PALETTES[key].name, paint(h('span', { class: 'dots' }, h('i', { class: 'd1' }), h('i', { class: 'd2' }), h('i', { class: 'd3' })), key)])
+  return {
+    title: 'Colors', tab: 'settings', back: DESIGN,
+    nodes: [sample, ticks('Colors', options, look().colors, (value) => changeLook({ colors: value })), note('When your iPhone is in dark mode, the paper turns dark too.')],
+  }
+}
+
+// ---- Keys
+
+function keysView(settings: Settings): View {
+  return {
+    title: 'AI key', tab: 'settings', back: HOME,
+    nodes: [
+      h('p', {}, 'A free key lets the app turn your voice into words. One is enough.'),
+      group('', ...SERVICES.map((x) => rowLink(x.label, settings[x.name] ? 'Added' : x.short, `#/settings/${x.name}`))),
+      note('If you add more than one, the next one takes over when the first is busy or used up.'),
+    ],
+  }
+}
+
+function keyView(service: (typeof SERVICES)[number], settings: Settings): View {
+  const box = h('div', { class: 'stack' })
+  const saved = (key: string) => box.replaceChildren(h('div', { class: 'group' },
+    h('p', { class: 'item' }, `Key saved, ends in ${key.slice(-4)}`),
+    h('button', {
+      class: 'item danger', type: 'button',
       onClick: async () => {
         if (!(await confirmSheet(`Remove the ${service.label} key?`, 'Your entries stay. You can add the key again later.', 'Remove key'))) return
         await saveSettings({ [service.name]: '' })
         empty()
         toast('Key removed.')
       },
-    }, 'Remove')))
-
+    }, 'Remove key')))
   const empty = () => {
     const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' })
     const error = h('p', { class: 'error', role: 'alert' })
@@ -40,41 +163,41 @@ function keyBlock(service: (typeof SERVICES)[number], settings: Settings) {
       toast(message)
       void processWaiting(true)
     }
-    box.replaceChildren(...top(),
+    box.replaceChildren(
+      h('ol', { class: 'steps' }, h('li', {}, h('a', { href: service.link, target: '_blank', rel: 'noopener noreferrer' }, `Open ${service.where}`), ' and sign in. It is free.'), h('li', {}, 'Create a key and copy it.'), h('li', {}, 'Come back and paste it here.')),
       h('label', { class: 'field' }, h('span', {}, `${service.label} key`), input), error,
-      h('div', { class: 'row between' },
-        actionButton('Check and save', 'Checking…', async () => {
-          const key = input.value.trim()
-          error.textContent = key.length < 10 ? 'Paste the whole key first.' : ''
-          if (error.textContent) return
-          try {
-            await checkKey(service.name, key)
-          } catch (problem) {
-            const why = problem instanceof AiError ? problem.problem : 'failed'
-            if (why === 'limit') return store(key, 'Key saved. Its free limit is used up for now.')
-            console.warn('Key check failed', problem)
-            error.textContent = why === 'bad-key' ? `${service.label} did not accept this key. Copy it again and paste it here.`
-              : why === 'offline' ? 'You are offline. Connect to the internet to check the key.' : `${service.label} did not answer. Try again in a minute.`
-            return
-          }
-          await store(key, `Your ${service.label} key works.`)
-        }, 'plain'),
-        h('a', { href: service.link, target: '_blank', rel: 'noopener noreferrer' }, `Get a free key at ${service.where}`)))
+      actionButton('Check and save', 'Checking…', async () => {
+        const key = input.value.trim()
+        error.textContent = key.length < 10 ? 'Paste the whole key first.' : ''
+        if (error.textContent) return
+        try {
+          await checkKey(service.name, key)
+        } catch (problem) {
+          const why = problem instanceof AiError ? problem.problem : 'failed'
+          if (why === 'limit') return store(key, 'Key saved. Its free limit is used up for now.')
+          console.warn('Key check failed', problem)
+          error.textContent = why === 'bad-key' ? `${service.label} did not accept this key. Copy it again and paste it here.`
+            : why === 'offline' ? 'You are offline. Connect to the internet to check the key.' : `${service.label} did not answer. Try again in a minute.`
+          return
+        }
+        await store(key, `Your ${service.label} key works.`)
+      }))
   }
   if (settings[service.name]) saved(settings[service.name])
   else empty()
-  return box
+  return { title: service.label, tab: 'settings', back: { href: '#/settings/keys', label: 'AI key' }, nodes: [h('p', {}, service.does), box, note('The key stays on this phone.')] }
 }
 
-const megabytes = (bytes: number) => (bytes < 1e6 ? 'less than 1 MB' : `about ${Math.round(bytes / 1e6)} MB`)
+const languageView = (settings: Settings): View => ({
+  title: 'Language', tab: 'settings', back: HOME,
+  nodes: [ticks('Language you speak', Object.entries(LANGUAGES) as [Settings['language'], string][], settings.language, (language) => saveSettings({ language })), note('“Detect it” works best when you mix Tagalog and English.')],
+})
 
-export async function settingsView(): Promise<View> {
-  const [settings, count, space, safe] = await Promise.all([
-    getSettings(), countEntries(), navigator.storage?.estimate?.(), navigator.storage?.persisted?.(),
-  ])
-  const languages: [Settings['language'], string][] = [['auto', 'Detect it (best for Taglish)'], ['tl', 'Tagalog'], ['en', 'English']]
-  const last = h('p', { class: 'hint' }, settings.lastBackupAt ? `Last backup: ${longDay(dayKey(new Date(settings.lastBackupAt)))}` : 'No backup saved yet.')
+// ---- Diary
 
+async function backupView(settings: Settings): Promise<View> {
+  const count = await countEntries()
+  const last = h('p', { class: 'under' }, settings.lastBackupAt ? `Last backup: ${longDay(dayKey(new Date(settings.lastBackupAt)))}` : 'No backup saved yet.')
   const file = h('input', { type: 'file', class: 'hidden', tabindex: -1, 'aria-hidden': 'true' })
   file.addEventListener('change', async () => {
     const chosen = file.files?.[0]
@@ -83,51 +206,70 @@ export async function settingsView(): Promise<View> {
     toast('Opening the backup…')
     try {
       const added = await openBackup(chosen)
-      toast(added ? `${added} ${added === 1 ? 'entry' : 'entries'} brought back.` : 'Everything in that backup is already here.')
+      toast(added ? `${entries(added)} brought back.` : 'Everything in that backup is already here.')
       void processWaiting(true)
     } catch (error) {
       console.error('Backup could not be opened', error)
       toast(error instanceof BackupError ? error.message : 'The backup could not be opened. Your diary was not changed.')
     }
   })
-
   const saveCopy = actionButton('Save a backup', 'Getting it ready…', async () => {
     const blob = await makeBackup()
     // iPhones only open the share sheet right after a tap, and a big diary takes time to pack, so ask for one more tap.
     openSheet('Your backup is ready', (sheet) => [
-      h('p', {}, `${count} ${count === 1 ? 'entry' : 'entries'}, ${megabytes(blob.size)}. Choose “Save to Files” and keep it somewhere safe, such as iCloud Drive. Anyone with the file can read it.`),
+      h('p', {}, `${entries(count)}, ${megabytes(blob.size)}. Choose “Save to Files” and keep it somewhere safe, such as iCloud Drive. Anyone with the file can read it.`),
       actionButton('Save the file', 'Saving…', async () => {
         if (!(await giveFile(blob, `kwento-${dayKey()}.kwento`))) return
         await saveSettings({ lastBackupAt: new Date().toISOString() })
         last.textContent = `Last backup: ${longDay(dayKey())}`
         sheet.close()
       }),
-    ], { kind: 'small' })
+    ])
   })
-
-  const wipe = async () => {
-    if (!(await confirmSheet('Delete your whole diary?', `${count} ${count === 1 ? 'entry' : 'entries'}, every recording and your keys will be gone from this phone. Only a backup can bring them back.`, 'Delete everything'))) return
-    await deleteEverything()
-    toast('Everything is deleted from this phone.')
-    location.hash = '#/'
-  }
-
   return {
-    title: 'Settings', tab: 'settings',
+    title: 'Backup', tab: 'settings', back: HOME,
     nodes: [
-      h('section', {}, h('h2', { class: 'section' }, 'Free AI keys'),
-        h('p', {}, 'One key is enough. If you add more, the next one takes over when the first is busy or used up.'),
-        ...SERVICES.map((x) => keyBlock(x, settings))),
-      h('section', {}, h('fieldset', {}, h('legend', {}, 'Language you speak'), h('div', { class: 'choices' }, ...languages.map(([value, label]) =>
-        h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'language', value, checked: settings.language === value, onChange: () => saveSettings({ language: value }).then(() => toast('Language saved.')) }), h('span', {}, label)))))),
-      h('section', {}, h('h2', { class: 'section' }, 'Backup'),
-        h('p', {}, 'Your diary lives only on this phone. A backup holds every entry, recording and picture, but not your keys.'), last,
-        h('div', { class: 'row' }, saveCopy, h('button', { class: 'plain', type: 'button', onClick: () => file.click() }, 'Open a backup')), file,
-        actionButton('Save only the words as a text file', 'Getting it ready…', async () => void (await giveFile(await makeText(), `kwento-${dayKey()}.txt`)), 'quiet')),
-      h('section', {}, h('h2', { class: 'section' }, 'Privacy and storage'),
-        h('p', {}, 'Entries, recordings and keys stay on this phone. To write down a recording, the app sends it to the service whose key you added. Titles and pictures need only the words. NVIDIA requests pass through this app’s own web address, which does not keep them.'),
-        h('p', { class: 'hint' }, `${count} ${count === 1 ? 'entry' : 'entries'}, using ${megabytes(space?.usage ?? 0)}. ${safe ? 'Your phone has agreed to keep this diary when space runs low.' : 'Your phone has not promised to keep this diary when space runs low, so back it up often.'}`),
-        h('button', { class: 'danger', type: 'button', onClick: wipe }, 'Delete everything')),
+      h('p', {}, 'Your diary lives only on this phone. A backup holds every entry, recording and doodle, but not your keys or design.'), saveCopy, last,
+      h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: () => file.click() }, 'Open a backup'),
+        actionButton('Save only the words as a text file', 'Getting it ready…', async () => void (await giveFile(await makeText(), `kwento-${dayKey()}.txt`)), 'item')), file,
     ],
   }
+}
+
+async function savedView(): Promise<View> {
+  const [count, waiting, space, safe] = await Promise.all([countEntries(), findEntries((e) => e.todo !== null, 1000), navigator.storage?.estimate?.(), navigator.storage?.persisted?.()])
+  const fact = (label: string, value: string) => h('p', { class: 'item' }, h('span', {}, label), h('span', { class: 'value' }, value))
+  return {
+    title: 'Saved on this phone', tab: 'settings', back: HOME,
+    nodes: [
+      h('div', { class: 'group' }, fact('Entries', String(count)), fact('Waiting for the internet or a key', String(waiting.length)), fact('Space used', megabytes(space?.usage ?? 0)), fact('Internet', navigator.onLine ? 'Connected' : 'Offline')),
+      note('Everything is saved on the phone first, so you can record and write without internet. Entries that are waiting finish by themselves later.'),
+      note(safe ? 'Your phone has agreed to keep this diary when space runs low.' : 'Your phone has not promised to keep this diary when space runs low, so back it up often.'),
+    ],
+  }
+}
+
+const privacyView = (): View => ({
+  title: 'Privacy', tab: 'settings', back: HOME,
+  nodes: [
+    h('p', {}, 'Entries, recordings and keys stay on this phone.'),
+    h('p', {}, 'To write down a recording, the app sends it to the service whose key you added. Titles and doodles need only the words.'),
+    h('p', {}, 'NVIDIA requests pass through this app’s own web address, which does not keep them.'),
+  ],
+})
+
+export async function settingsView(page = ''): Promise<View> {
+  if (!page) return main()
+  if (page === 'design') return designView()
+  if (page === 'drawing') return drawingView()
+  if (page === 'calendar') return calendarView()
+  if (page === 'colors') return colorsView()
+  if (page === 'saved') return savedView()
+  if (page === 'privacy') return privacyView()
+  const settings = await getSettings()
+  if (page === 'keys') return keysView(settings)
+  if (page === 'language') return languageView(settings)
+  if (page === 'backup') return backupView(settings)
+  const service = SERVICES.find((x) => x.name === page)
+  return service ? keyView(service, settings) : lostView()
 }

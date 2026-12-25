@@ -1,4 +1,4 @@
-// The small set of paper pieces every picture is made from. The AI only ever picks from these lists.
+// The small set of words every picture is made from. doodle/acts.ts turns them into a drawing. The AI only ever picks from these lists.
 export const SKIES = ['morning', 'day', 'sunset', 'night'] as const
 export const WEATHERS = ['clear', 'cloudy', 'rain', 'windy'] as const
 export const PLACES = ['home', 'bedroom', 'kitchen', 'office', 'school', 'city', 'road', 'sea', 'hills', 'market', 'cafe', 'clinic'] as const
@@ -32,9 +32,4 @@ export function cleanScene(value: unknown, fallback: Scene): Scene {
     things: [...new Set(things)].slice(0, MAX_THINGS),
     mood: oneOf(MOODS, v.mood, fallback.mood),
   }
-}
-
-export function sceneWords(scene: Scene) {
-  const things = scene.things.length ? `, with ${scene.things.join(', ')}` : ''
-  return `Paper picture: ${scene.place}, ${scene.sky}, ${scene.weather}${things}. Mood: ${scene.mood}.`
 }

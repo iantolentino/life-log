@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { FIRST_LOOK } from './doodle/look.js'
 import type { Audio, Day, Entry, Settings } from './types.js'
 
 interface Schema extends DBSchema {
@@ -12,7 +13,7 @@ interface Schema extends DBSchema {
 
 export type DraftPiece = { startedAt: string; type: string; seconds: number; data: ArrayBuffer }
 
-export const DEFAULTS: Settings = { groqKey: '', googleKey: '', nvidiaKey: '', language: 'auto', lastBackupAt: null }
+export const DEFAULTS: Settings = { groqKey: '', googleKey: '', nvidiaKey: '', language: 'auto', lastBackupAt: null, look: FIRST_LOOK }
 
 let opening: Promise<IDBPDatabase<Schema>> | undefined
 

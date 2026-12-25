@@ -1,6 +1,6 @@
 # Kwento
 
-A private voice diary for one person. Talk about your day, and the app writes it down, names it, and makes an animated paper picture of it. It runs in the browser and is made to be added to an iPhone Home Screen.
+A private voice diary for one person. Talk about your day, and the app writes it down, names it, and makes a small moving doodle of it. It runs in the browser and is made to be added to an iPhone Home Screen.
 
 ## How it works
 
@@ -37,7 +37,8 @@ Vercel runs the tests and the build on every deploy, and a failed test stops it.
 | `src/db.ts` | Everything saved on the phone |
 | `src/recorder.ts` | Recording, with a safety copy every 2 seconds |
 | `src/ai/` | Speech to text, titles and picture choices |
-| `src/scene/` | The paper pictures |
+| `src/doodle/` | The doodles, the 16 calendars and the designs |
+| `src/scene/` | The words a doodle is made from, and how they are picked |
 | `src/ui/` | Screens |
 | `api/nvidia.ts` | Passes requests to NVIDIA, which web pages may not call directly |
 | `docs/` | Research, plan, limits and design |

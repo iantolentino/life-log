@@ -1,8 +1,11 @@
 import { length } from '../dates.js'
 import { h } from '../dom.js'
+import { doodle } from '../doodle/draw.js'
 import { saveRecording } from '../entries.js'
+import { pickScene } from '../scene/pick.js'
 import { MAX_SECONDS, startRecording } from '../recorder.js'
 import { confirmSheet, icon, openSheet, toast } from './kit.js'
+import { look } from './theme.js'
 
 let open = false
 
@@ -78,7 +81,7 @@ export async function recordSheet(onSaved: () => void) {
     open = false
     sheet.close()
   }
-  const sheet = openSheet('Listening', () => [meter, time, note, finish, h('button', { class: 'quiet', type: 'button', onClick: throwAway }, 'Throw away')], {
+  const sheet = openSheet('Listening', () => [h('div', { class: 'listener' }, doodle(pickScene('', new Date()), 'listening', { who: look().character, size: 'm', moving: true, alone: true })), meter, time, note, finish, h('button', { class: 'quiet', type: 'button', onClick: throwAway }, 'Throw away')], {
     kind: 'recording',
     canClose: () => (void throwAway(), false),
   })

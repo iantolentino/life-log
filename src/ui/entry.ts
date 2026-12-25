@@ -40,7 +40,7 @@ export function entryCard(entry: Entry) {
     entry.text ? words : null,
     h('div', { class: 'row end' },
       h('button', { class: 'quiet', type: 'button', onClick: () => editSheet(entry) }, icon('pen'), 'Edit'),
-      h('button', { class: 'quiet', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
+      h('button', { class: 'quiet danger', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
 }
 
 function voicePlayer(entry: Entry, times: (number | null)[], spans: (HTMLElement | null)[], words: HTMLElement) {
@@ -138,7 +138,7 @@ function voicePlayer(entry: Entry, times: (number | null)[], spans: (HTMLElement
     h('div', { class: 'track' }, h('div', { class: 'bars', 'aria-hidden': 'true' }, ...bars), seek), now, rate)
 }
 
-export const entryRow = (entry: Entry, picture: SVGElement | null, showDay = true) =>
+export const entryRow = (entry: Entry, picture: SVGElement | null) =>
   h('a', { class: 'entry-row', href: `#/day/${entry.day}` },
     h('span', { class: 'thumb' }, picture),
-    h('span', { class: 'row-text' }, h('strong', {}, entry.title), h('span', { class: 'hint' }, showDay ? longDay(entry.day) : clock(entry.createdAt)), entry.text && h('span', { class: 'peek' }, entry.text.slice(0, 120))))
+    h('span', { class: 'row-text' }, h('strong', {}, entry.title), h('span', { class: 'hint' }, longDay(entry.day)), entry.text && h('span', { class: 'peek' }, entry.text.slice(0, 120))))

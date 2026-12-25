@@ -1,4 +1,14 @@
-import '@fontsource-variable/bricolage-grotesque/index.css'
+import '@fontsource/kalam/latin-400.css'
+import '@fontsource/kalam/latin-700.css'
+import '@fontsource/patrick-hand/latin-400.css'
+import '@fontsource/gaegu/latin-400.css'
+import '@fontsource/gaegu/latin-700.css'
+import '@fontsource/caveat/latin-400.css'
+import '@fontsource/caveat/latin-700.css'
+import '@fontsource/figtree/latin-400.css'
+import '@fontsource/figtree/latin-700.css'
+import '@fontsource/shantell-sans/latin-400.css'
+import '@fontsource/shantell-sans/latin-700.css'
 import './style.css'
 import { processWaiting } from './ai/process.js'
 import { dayKey } from './dates.js'
@@ -8,15 +18,20 @@ import { saveRecording } from './entries.js'
 import { unfinishedRecording } from './recorder.js'
 import { isPlaying, onQuiet, stopPlaying } from './ui/entry.js'
 import { icon, toast } from './ui/kit.js'
+import { recordSheet } from './ui/record.js'
 import { settingsView } from './ui/settings.js'
+import { loadLook } from './ui/theme.js'
 import { brokenView, dayView, findView, lostView, monthView, todayView, type View } from './ui/views.js'
 
-const TABS = [['today', 'Today', '#/'], ['month', 'Month', '#/month'], ['find', 'Find', '#/find'], ['settings', 'Settings', '#/settings']] as const
-
 const title = h('h1', { tabindex: -1 })
+const back = h('a', { class: 'back-link', href: '#/' })
+const tools = h('div', { class: 'tools' })
 const main = h('main', {})
-const tabs = TABS.map(([name, label, href]) => ({ name, el: h('a', { href }, icon(name), h('span', {}, label)) }))
-document.body.prepend(h('div', { class: 'page' }, title, main), h('nav', { class: 'tabs', 'aria-label': 'Main' }, ...tabs.map((t) => t.el)))
+const tab = (name: 'today' | 'month' | 'find' | 'settings', label: string, href: string) => ({ name, el: h('a', { href }, icon(name), h('span', {}, label)) })
+const tabs = [tab('today', 'Today', '#/'), tab('month', 'Calendar', '#/month'), tab('find', 'Find', '#/find'), tab('settings', 'Settings', '#/settings')]
+const talk = h('button', { class: 'talk', type: 'button', 'aria-label': 'Talk about today', onClick: () => recordSheet(() => location.hash.length > 2 && (location.hash = '#/')) }, icon('mic'))
+document.body.prepend(h('div', { class: 'page' }, back, h('div', { class: 'top' }, title, tools), main),
+  h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs[0].el, tabs[1].el, talk, tabs[2].el, tabs[3].el))
 
 function pick(): Promise<View> | View {
   const [, page = '', detail = ''] = location.hash.split('/')
@@ -24,7 +39,7 @@ function pick(): Promise<View> | View {
   if (page === 'month' && (!detail || /^\d{4}-(0[1-9]|1[0-2])$/.test(detail))) return monthView(detail && detail <= dayKey().slice(0, 7) ? detail : dayKey().slice(0, 7))
   if (page === 'day') return dayView(detail)
   if (page === 'find') return findView()
-  if (page === 'settings') return settingsView()
+  if (page === 'settings') return settingsView(detail)
   return lostView()
 }
 
@@ -47,9 +62,15 @@ async function show(moved: boolean) {
   title.textContent = view.title
   document.title = `${view.title} | Kwento`
   main.replaceChildren(...view.nodes.filter((n): n is Node => Boolean(n)))
-  for (const tab of tabs) {
-    if (tab.name === view.tab) tab.el.setAttribute('aria-current', 'page')
-    else tab.el.removeAttribute('aria-current')
+  back.hidden = !view.back
+  if (view.back) {
+    back.href = view.back.href
+    back.replaceChildren(icon('back'), view.back.label)
+  }
+  tools.replaceChildren(...(view.tools ?? []))
+  for (const t of tabs) {
+    if (t.name === view.tab) t.el.setAttribute('aria-current', 'page')
+    else t.el.removeAttribute('aria-current')
   }
   scrollTo(0, moved ? 0 : y)
   if (moved) title.focus({ preventScroll: true })
@@ -84,6 +105,8 @@ document.addEventListener('visibilitychange', () => {
 })
 
 async function start() {
+  // If the diary cannot open, the first page says so in plain words.
+  await loadLook().catch((error) => console.error('Design could not load', error))
   await show(false)
   try {
     const lost = await unfinishedRecording()

@@ -10,7 +10,7 @@ const offline = (): Plugin => ({
   name: 'offline',
   apply: 'build',
   generateBundle(_, bundle) {
-    const files = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-180.png', ...Object.keys(bundle).filter((f) => f !== 'index.html').map((f) => `/${f}`)]
+    const files = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-180.png', ...Object.keys(bundle).filter((f) => f !== 'index.html' && !f.endsWith('.woff')).map((f) => `/${f}`)]
     const version = createHash('sha256').update(files.join()).update(String((bundle['index.html'] as { source?: unknown })?.source)).digest('hex').slice(0, 12)
     const source = readFileSync('src/sw.js', 'utf8').replace('__FILES__', JSON.stringify(files)).replace('__VERSION__', version)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source })

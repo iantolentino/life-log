@@ -13,7 +13,7 @@ const WORDS: Record<Problem, string> = {
 }
 
 export function statusLine(entry: Entry): Node | null {
-  if (working.has(entry.id) && !entry.problem) return h('p', { class: 'status busy' }, entry.todo === 'text' ? 'Writing down what you said…' : 'Choosing a title and picture…')
+  if (working.has(entry.id) && !entry.problem) return h('p', { class: 'status busy' }, entry.todo === 'text' ? 'Writing down what you said…' : 'Choosing a title and doodle…')
   if (working.has(entry.id)) return h('p', { class: 'status busy' }, 'Trying again…')
   if (!entry.problem) return null
   const keyProblem = entry.problem === 'no-key' || entry.problem === 'bad-key'
@@ -22,5 +22,5 @@ export function statusLine(entry: Entry): Node | null {
     await processEntry(entry.id)
   }
   return h('p', { class: 'status' }, WORDS[entry.problem], ' ',
-    keyProblem ? h('a', { href: '#/settings' }, 'Open Settings') : h('button', { class: 'link', type: 'button', onClick: retry }, 'Try again'))
+    keyProblem ? h('a', { href: '#/settings/keys' }, 'Open Settings') : h('button', { class: 'link', type: 'button', onClick: retry }, 'Try again'))
 }

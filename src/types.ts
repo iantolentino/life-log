@@ -1,3 +1,4 @@
+import type { Look } from './doodle/look.js'
 import type { Scene } from './scene/parts.js'
 
 export type Word = { w: string; s: number; e: number }
@@ -36,4 +37,5 @@ export type Settings = {
   nvidiaKey: string
   language: 'auto' | 'tl' | 'en'
   lastBackupAt: string | null
+  look: Look
 }

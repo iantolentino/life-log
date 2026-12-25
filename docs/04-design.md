@@ -15,11 +15,11 @@ Lifelog is white, with black stick-figure doodles in a calendar grid and blue ac
 
 | Part | Ours |
 |---|---|
-| Picture style | Cut-paper scenes in a few warm colors: places, objects, weather and food. No stick figures |
-| Colors | Sage paper with deep green ink, dark green at night, one guava-pink accent |
+| Picture style | Hand-drawn doodles: one character acts out what the day was about, with lines that move a little. 33 activities, 8 moods, 17 characters |
+| Colors | The user picks. First design: pale blue paper, dark ink, one coral accent. 16 palettes in `src/doodle/look.ts`, each with a dark version. Text is always ink on paper, never the accent |
 | Home | Opens on today: the date, the day's picture and the record button. Earlier days are listed below |
-| Month view | A second tab. Each day with an entry is a rounded tile filled with its paper scene |
-| Icon | A simple paper moon with a sound wave cut out of it |
+| Calendar | 16 layouts. First design: photos pinned on a clothesline. Changed in Settings, Design |
+| Icon | A doodle cat's face |
 | Wording | Written by us, short and friendly |
 
 ## Name ideas
