@@ -14,7 +14,7 @@ Version 0.1 is built (2026-12-26). Next is a test on the real iPhone, from the H
 | 2026-12-25 | Free keys for Groq, Google and NVIDIA, typed into Settings | User's request |
 | 2026-12-25 | Pictures built from pieces, not one animation per situation | One animation each would be too many. 12 places, 4 times of day, 4 kinds of weather, 28 things and 8 moods combine into millions |
 | 2026-12-26 | Everything stays on the phone, with a backup file | No setup, private. The cost: a lost phone without a backup means a lost diary |
-| 2026-12-26 | Address kwento-diary.vercel.app | lifelog, lifelogs and daily-logs were taken by other people. The diary is tied to the address, so changing it later needs a backup first |
+| 2026-12-26 | Address life-log-diary.vercel.app | User's choice. Vercel refused lifelog, lifelogs and daily-logs (already in use). kwento-diary.vercel.app still opens the same app, but each address keeps its own separate diary. Moving needs a backup first |
 | 2026-12-26 | Name "Kwento" | Working name, Filipino for "story". Not checked for trademarks. Change it in `index.html`, `public/manifest.webmanifest`, `src/ui`, `src/main.ts` |
 
 ## Not used, and why
