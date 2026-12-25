@@ -1,0 +1,39 @@
+import type { Scene } from './scene/parts.js'
+
+export type Word = { w: string; s: number; e: number }
+
+/** Why an entry is still waiting. Shown to the user in plain words by ui/status.ts. */
+export type Problem = 'no-key' | 'bad-key' | 'limit' | 'offline' | 'failed' | 'silent'
+
+export type Entry = {
+  id: string
+  day: string
+  createdAt: string
+  updatedAt: string
+  kind: 'voice' | 'typed'
+  title: string
+  titleByYou: boolean
+  text: string
+  textByYou: boolean
+  words: Word[]
+  seconds: number
+  levels: number[]
+  favorite: boolean
+  /** The step still to do: write down the speech, then name it and pick the picture. */
+  todo: 'text' | 'describe' | null
+  problem: Problem | null
+  /** The recording came out shorter than the timer. */
+  cutShort: boolean
+}
+
+export type Audio = { id: string; type: string; data: ArrayBuffer }
+
+export type Day = { day: string; scene: Scene; chosen: boolean }
+
+export type Settings = {
+  groqKey: string
+  googleKey: string
+  nvidiaKey: string
+  language: 'auto' | 'tl' | 'en'
+  lastBackupAt: string | null
+}

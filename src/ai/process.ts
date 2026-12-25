@@ -1,0 +1,128 @@
+import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, patchEntry, saveScene } from '../db.js'
+import { fromKey } from '../dates.js'
+import { pickScene, pickTitle } from '../scene/pick.js'
+import type { Entry, Problem, Settings } from '../types.js'
+import { readDescription, userText, type Description } from './prompt.js'
+import { AiError, describeWithGoogle, describeWithGroq, describeWithNvidia, hearWithGoogle, hearWithGroq, type Heard } from './providers.js'
+
+export const working = new Set<string>()
+
+/** Tries each service that has a key, in order. The problem reported is the one the user can act on. */
+async function firstThatWorks<T>(tries: [key: string, run: (key: string) => Promise<T>][]): Promise<T> {
+  const ready = tries.filter(([key]) => key)
+  if (!ready.length) throw new AiError('no-key', 'No key is set')
+  const problems: Problem[] = []
+  for (const [key, run] of ready) {
+    try {
+      return await run(key)
+    } catch (error) {
+      console.warn('AI step failed', error instanceof Error ? error.message : error)
+      problems.push(error instanceof AiError ? error.problem : 'failed')
+    }
+  }
+  const order: Problem[] = ['offline', 'limit', 'bad-key', 'failed']
+  throw new AiError(order.find((p) => problems.includes(p)) ?? 'failed', problems.join(', '))
+}
+
+async function hear(entry: Entry, settings: Settings): Promise<Heard> {
+  const audio = await getAudio(entry.id)
+  if (!audio) throw new AiError('failed', 'The recording is missing')
+  return firstThatWorks([
+    [settings.groqKey, (key) => hearWithGroq(key, audio, settings.language)],
+    [settings.googleKey, (key) => hearWithGoogle(key, audio, settings.language)],
+  ])
+}
+
+export const whenOf = (entry: Pick<Entry, 'day' | 'createdAt'>) => {
+  const made = new Date(entry.createdAt)
+  const day = fromKey(entry.day)
+  day.setHours(made.getHours(), made.getMinutes())
+  return day
+}
+
+async function describe(entry: Entry, settings: Settings) {
+  const all = await entriesOn(entry.day)
+  const others = all.filter((e) => e.id !== entry.id).map((e) => e.text).filter(Boolean).join('\n')
+  const fallback = pickScene(`${entry.text}\n${others}`, whenOf(entry))
+  const text = userText(entry.text, others, fallback.sky)
+  const read = (answer: string): Description => readDescription(answer, fallback)
+  let result: Description
+  let problem: Problem | null = null
+  try {
+    result = await firstThatWorks([
+      [settings.groqKey, async (key) => read(await describeWithGroq(key, text))],
+      [settings.googleKey, async (key) => read(await describeWithGoogle(key, text))],
+      [settings.nvidiaKey, async (key) => read(await describeWithNvidia(key, text))],
+    ])
+  } catch (error) {
+    // A picture and title always appear. Only problems that pass by themselves are tried again later.
+    const why = error instanceof AiError ? error.problem : 'failed'
+    if (why === 'offline' || why === 'limit') problem = why
+    result = { title: pickTitle(entry.text), scene: fallback }
+  }
+  await saveScene({ day: entry.day, scene: result.scene, chosen: false })
+  await patchEntry(entry.id, (now) => ({
+    title: now.titleByYou ? now.title : result.title,
+    // If the words or day changed while the AI was thinking, go again with the new ones.
+    todo: problem || now.text !== entry.text || now.day !== entry.day ? 'describe' : null,
+    problem,
+  }))
+}
+
+async function run(id: string) {
+  const settings = await getSettings()
+  let entry = await getEntry(id)
+  if (!entry?.todo) return
+  if (entry.todo === 'text') {
+    const heard = await hear(entry, settings)
+    await patchEntry(id, (now) => {
+      if (now.textByYou) return { todo: 'describe', problem: null }
+      if (!heard.text) return { todo: null, problem: 'silent' }
+      return {
+        text: heard.text, words: heard.words, todo: 'describe', problem: null,
+        cutShort: heard.seconds !== null && now.seconds - heard.seconds > Math.max(4, now.seconds * 0.15),
+      }
+    })
+    entry = await getEntry(id)
+  }
+  if (entry?.todo === 'describe') await describe(entry, settings)
+}
+
+let queue: Promise<void> = Promise.resolve()
+
+/** One entry at a time, to stay inside the free limits. */
+export function processEntry(id: string): Promise<void> {
+  if (working.has(id)) return queue
+  working.add(id)
+  queue = queue.then(async () => {
+    try {
+      await run(id)
+    } catch (error) {
+      const problem = error instanceof AiError ? error.problem : 'failed'
+      if (!(error instanceof AiError)) console.error('Entry could not be processed', error)
+      await patchEntry(id, () => ({ problem }))
+    } finally {
+      working.delete(id)
+      announce()
+    }
+    // The words were edited while the AI was busy, so go once more with the new ones.
+    const after = await getEntry(id)
+    if (after?.todo && !after.problem) void processEntry(id)
+  }).catch((error) => console.error('Entry could not be saved', error))
+  return queue
+}
+
+/** `all` also retries entries that need a new key, for use after Settings change. */
+export async function processWaiting(all = false) {
+  if (!navigator.onLine) return
+  const waiting = await findEntries((e) => e.todo !== null && (all || e.problem !== 'bad-key' && e.problem !== 'no-key'), 50)
+  for (const entry of waiting.reverse()) void processEntry(entry.id)
+}
+
+export async function newPicture(day: string) {
+  const last = (await entriesOn(day)).filter((e) => e.text).at(-1)
+  if (last && (await getDay(day))) {
+    await patchEntry(last.id, () => ({ todo: 'describe', problem: null }))
+    await processEntry(last.id)
+  }
+}
