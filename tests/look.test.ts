@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACT_NAMES, actOf, sceneFor } from '../src/doodle/acts.js'
+import { ACT_NAMES, actOf, doodleWords, GROUPS, sceneFor } from '../src/doodle/acts.js'
 import { cleanLook, contrast, DESIGNS, FIRST_LOOK, PALETTES, shades, type Colors } from '../src/doodle/look.js'
 import { MOODS, PLACES, THINGS, type Scene } from '../src/scene/parts.js'
 
@@ -12,6 +12,13 @@ describe('what gets drawn', () => {
   it('has a drawing for every place and thing the AI can answer with', () => {
     for (const place of PLACES) expect(ACT_NAMES).toContain(actOf({ ...plain, weather: 'clear', place }))
     for (const thing of THINGS) for (const mood of MOODS) expect(ACT_NAMES).toContain(actOf({ ...plain, things: [thing], mood }))
+  })
+  it('lists every activity once in the sheet where the user picks one', () => {
+    expect(ACT_NAMES).toHaveLength(74)
+    expect(GROUPS.flatMap(([, names]) => names).sort()).toEqual([...ACT_NAMES].sort())
+  })
+  it('shows the AI\'s own drawing instead of a ready-made one', () => {
+    expect(doodleWords({ ...plain, own: { name: 'giraffe', shapes: ['c:M50 50 L60 60'] } })).toBe('Doodle: giraffe. Raining. Mood: calm.')
   })
   it('shows the first thing mentioned, and rain when nothing else happened', () => {
     expect(actOf({ ...plain, things: ['cake', 'cat'] })).toBe('cake')

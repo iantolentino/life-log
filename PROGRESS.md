@@ -2,7 +2,7 @@
 
 ## Now
 
-Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
+Version 0.6 (2026-12-26): 40 more doodles, and the AI draws what is not among them.
 
 - **Name:** the user asked for "Lifelog" instead of "Kwento" in the app and the tab. Internal names (`kwento` storage, `KWENTO-BACKUP-1`, cookies) stay, because changing them would hide saved diaries.
 - **Feelings:** weather, mood and emotions can be picked while writing or editing. All optional. A choice wins over the AI (`src/scene/feel.ts`).
@@ -16,9 +16,11 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **A redraw waits until the finger is up** (`fingerUp` in `src/main.ts`), so a tap right after saving is not lost.
 - **Light is "only light"** (`src/ui/theme.ts`), because some phone browsers darken light pages by themselves. `e2e/forced-dark.spec.ts` checks it. The log in page keeps the last theme.
 - **Changing tabs** fades and rises gently, and the mark glides to the new tab. Opening a page, going back and changing months still slide.
-- **Tablet**: the side menu stands in the middle, and the top row ends where the cards end.
+- **Tablet and larger**: the side menu stands in the middle, and the top row ends where the cards end. On Today and on a day, the title, doodle and buttons stand in the middle too and stay put while the words scroll (`--edge` in `src/style.css`). "Your day in short" shows only inside a day, not on Today.
 - **After 12 hours away**, someone logged in sees the icon for 2 seconds (`src/ui/greet.ts`). Not on shorter breaks, not on the log in page.
 - **The AI sums up first**, then names the entry, then picks the doodle (`src/ai/prompt.ts`). It is told what each choice draws. The summary only shows on days with several logs. Not yet tried with a real key.
+- **74 ready-made doodles** (`src/doodle/acts.ts`), with English and Tagalog words in `src/scene/pick.ts`. They work without a key. In "Change the doodle" they stand in groups (`GROUPS`).
+- **The AI draws the rest.** When nothing on the lists fits, the first answer names one object (`draw`) and a second question asks for its shapes. Only that name is sent. `src/scene/own.ts` checks every shape, makes it fit beside the character and keeps it under 2.6 KB, inside the day's `scene` (no new table). The same object on the same day is not drawn twice. "Let the app choose" draws it again. Tried only with sample answers, not with a real key.
 - **Open selected date** is a small calendar to tap. The backup reminder is on the Backup page only. The story count stands above the calendar.
 - **Shared AI key** (approved by the user on 2026-12-26, with the new table `shared_keys` and `KEY_SECRET` in Vercel): one account shares a key and every account can use it through `api/ai.ts`. It is locked with `KEY_SECRET` (`server/keys.ts`) and never sent back. A user's own key is used first. If `KEY_SECRET` changes, shared keys must be added again. Design, theme and font are never shared.
 - **Find** lists 7 entries, then 7 more with each "Show more". The favorites switch is at the top right.

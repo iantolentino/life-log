@@ -1,6 +1,6 @@
 import { s } from '../dom.js'
 import type { Scene } from '../scene/parts.js'
-import { act, actOf, doodleWords, weatherOf, weatherShapes, type Pose } from './acts.js'
+import { doodleWords, pictureOf, weatherOf, weatherShapes, type Pose } from './acts.js'
 import type { Character } from './look.js'
 import { seedOf } from '../seed.js'
 import { ink, straight, type Fill } from './pen.js'
@@ -134,7 +134,7 @@ function art(scene: Scene, who: Character, day: number, shake: number, thin: num
   const base = bodyOf(who, day)
   const b = { ...base, w: base.w * thin }
   if (alone) return [person(b, standing(scene.mood), scene.mood, shake)]
-  const a = act(actOf(scene))
+  const a = pictureOf(scene)
   const things = (list: string[] = [], more: number, w = b.w) => list.flatMap((t, i) => ink(t.slice(2), shake + more + i * 3, w, t[0] === 'l' ? null : (t[0] as Fill), b.twice))
   const { move, scale, shapes } = weatherOf(scene)
   const weather = shapes.length ? [g(move, things(shapes, 90, b.w / scale))] : []

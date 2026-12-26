@@ -1,6 +1,6 @@
-import { SYSTEM } from '../src/ai/prompt.js'
+import { DRAW_SYSTEM, SYSTEM } from '../src/ai/prompt.js'
 
-// NVIDIA does not allow calls from a web page, so this passes one fixed kind of request along.
+// NVIDIA does not allow calls from a web page, so this passes two fixed kinds of request along.
 // The key comes with each request. It is never saved and never logged.
 
 const BASE = 'https://integrate.api.nvidia.com/v1'
@@ -33,14 +33,15 @@ export async function POST(request: Request): Promise<Response> {
 
   const raw = await request.text()
   if (raw.length > MAX_BODY) return reply(413, { error: 'That entry is too long.' })
-  let body: { text?: unknown; check?: unknown }
+  let body: { text?: unknown; draw?: unknown; check?: unknown }
   try {
     body = JSON.parse(raw) as typeof body
   } catch {
     return reply(400, { error: 'The request could not be read.' })
   }
   const check = body?.check === true
-  const text = body?.text
+  const drawing = typeof body?.draw === 'string'
+  const text = drawing ? body.draw : body?.text
   if (!check && (typeof text !== 'string' || !text.trim())) return reply(400, { error: 'There is no text to describe.' })
 
   const until = Date.now() + 48_000
@@ -54,11 +55,11 @@ export async function POST(request: Request): Promise<Response> {
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model,
-          max_tokens: check ? 1 : 2000,
+          max_tokens: check ? 1 : drawing ? 4000 : 2000,
           temperature: 0.3,
-          messages: check ? [{ role: 'user', content: 'Hi' }] : [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
+          messages: check ? [{ role: 'user', content: 'Hi' }] : [{ role: 'system', content: drawing ? DRAW_SYSTEM : SYSTEM }, { role: 'user', content: text }],
         }),
-        signal: AbortSignal.timeout(Math.min(left, 25_000)),
+        signal: AbortSignal.timeout(Math.min(left, drawing ? 40_000 : 25_000)),
       })
     } catch (error) {
       console.error('NVIDIA call failed', model, error instanceof Error ? error.name : 'unknown')

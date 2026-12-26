@@ -1,6 +1,6 @@
 import { account } from '../accounts.js'
 import type { Audio, KeyName, Problem, Settings, Word } from '../types.js'
-import { GOOGLE, GROQ, SCHEMA, SYSTEM } from './prompt.js'
+import { DRAW_SCHEMA, DRAW_SYSTEM, GOOGLE, GROQ, SCHEMA, SYSTEM } from './prompt.js'
 
 export class AiError extends Error {
   constructor(readonly problem: Problem, detail: string) {
@@ -105,25 +105,40 @@ export async function hearWithGoogle(key: string, audio: Audio, language: Settin
   return { text: String((JSON.parse(answer) as { text?: string }).text ?? '').trim(), words: [], seconds: null }
 }
 
-export async function describeWithGroq(key: string, text: string) {
-  const answer = (await send(key, 'groq-describe', `${GROQ}/chat/completions`, { Authorization: `Bearer ${key}` }, {
-    model: 'openai/gpt-oss-20b',
-    reasoning_effort: 'low',
-    max_completion_tokens: 1600,
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
-    response_format: { type: 'json_schema', json_schema: { name: 'diary_picture', strict: true, schema: SCHEMA } },
-  }, 40)) as { choices?: { message?: { content?: string } }[] }
+async function askGroq(key: string, body: object, seconds: number) {
+  const answer = (await send(key, 'groq-describe', `${GROQ}/chat/completions`, { Authorization: `Bearer ${key}` }, body, seconds)) as { choices?: { message?: { content?: string } }[] }
   return answer.choices?.[0]?.message?.content ?? ''
 }
 
+export const describeWithGroq = (key: string, text: string) => askGroq(key, {
+  model: 'openai/gpt-oss-20b',
+  reasoning_effort: 'low',
+  max_completion_tokens: 1600,
+  messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
+  response_format: { type: 'json_schema', json_schema: { name: 'diary_picture', strict: true, schema: SCHEMA } },
+}, 40)
+
+/** The larger model draws better, and it has a free limit of its own. */
+export const drawWithGroq = (key: string, name: string) => askGroq(key, {
+  model: 'openai/gpt-oss-120b',
+  reasoning_effort: 'medium',
+  max_completion_tokens: 5000,
+  messages: [{ role: 'system', content: DRAW_SYSTEM }, { role: 'user', content: name }],
+  response_format: { type: 'json_schema', json_schema: { name: 'doodle', strict: true, schema: DRAW_SCHEMA } },
+}, 60)
+
 export const describeWithGoogle = (key: string, text: string) =>
   askGoogle(key, { input: `${SYSTEM}\n\n${text}`, response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA } }, 40)
+
+export const drawWithGoogle = (key: string, name: string) =>
+  askGoogle(key, { input: `${DRAW_SYSTEM}\n\nThe object: ${name}`, response_format: { type: 'text', mime_type: 'application/json', schema: DRAW_SCHEMA } }, 60)
 
 /** NVIDIA blocks calls from web pages, so this one goes through api/nvidia.ts. */
 const nvidia = (key: string, body: object) =>
   send(key, 'nvidia', '/api/nvidia', { 'x-nvidia-key': key }, body, 55) as Promise<{ content?: string }>
 
 export const describeWithNvidia = async (key: string, text: string) => (await nvidia(key, { text })).content ?? ''
+export const drawWithNvidia = async (key: string, name: string) => (await nvidia(key, { draw: name })).content ?? ''
 
 export async function checkKey(which: KeyName, key: string) {
   if (which === 'groqKey') await call(`${GROQ}/models`, { headers: { Authorization: `Bearer ${key}` } }, 20)

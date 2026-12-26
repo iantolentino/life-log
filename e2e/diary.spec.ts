@@ -486,7 +486,6 @@ for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 
     await expect(async () => {
       const [side, rest] = await Promise.all([page.locator('.side').boundingBox(), page.locator('.rest').boundingBox()])
       expect(rest!.x).toBeGreaterThan(side!.x + side!.width)
-      expect(rest!.y - side!.y).toBeGreaterThan(40)
     }).toPass({ timeout: 5000 })
     for (const [where, file] of [['', 'today'], ['month/2026-10', 'month'], ['day/2026-10-05', 'day'], ['settings', 'settings'], ['settings/design', 'design'], ['find', 'find']]) {
       await page.goto(`/#/${where}`)
@@ -497,6 +496,33 @@ for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 
     await page.goto('/#/')
     await page.getByRole('button', { name: /^Write/ }).click()
     await shot(page, `tab-${name}-write`)
+  })
+}
+
+for (const [width, height] of [[820, 1180], [1180, 820], [1920, 1080], [1024, 640]]) {
+  test(`the doodle side stands in the middle and stays put while the rest scrolls, ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await fillMonth(page, Array.from({ length: 31 }, (_, i) => i + 1))
+    for (const text of ['Sunny day at the beach', 'Lunch with friends', 'Naglinis ng bahay', 'Movie night', 'Read a book', 'Cooked dinner', 'Went to sleep']) await write(page, text)
+    await expect(page.locator('.entry')).toHaveCount(7)
+    const where = () => page.locator('.side').evaluate((side) => {
+      const boxes = [...side.children].map((x) => x.getBoundingClientRect())
+      return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)) }
+    })
+    for (const hash of ['#/', `#/day/${await page.evaluate(() => new Date().toLocaleDateString('en-CA'))}`]) {
+      await page.goto(`/${hash}`)
+      await expect(page.locator('.entry')).toHaveCount(7)
+      await page.waitForTimeout(500)
+      const start = await where()
+      expect(Math.abs((start.top + start.bottom) / 2 - height / 2)).toBeLessThan(3)
+      expect(start.top).toBeGreaterThan(20)
+      if (hash === '#/') await shot(page, `still-${width}-top`)
+      for (const to of [100, 99999]) {
+        expect(await page.evaluate((y) => (scrollTo(0, y), scrollY), to)).toBeGreaterThan(50)
+        expect(Math.abs((await where()).top - start.top)).toBeLessThan(1)
+      }
+      await shot(page, `still-${width}-${hash === '#/' ? 'end' : 'day'}`)
+    }
   })
 }
 
@@ -623,8 +649,11 @@ test('several logs in one day become one summary and one doodle', async ({ page 
   await write(page, 'Cooked rice this morning')
   await expect(page.getByRole('heading', { name: 'Log 1' })).toBeVisible()
   const day = page.getByRole('region', { name: 'Your day in short' })
-  await expect(day).toHaveCount(0)
   await write(page, 'Swam with my friends')
+  await expect(page.locator('.entry')).toHaveCount(2)
+  // Today only shows the doodle and the logs. The summary is inside the day.
+  await expect(day).toHaveCount(0)
+  await page.locator('main a.stage').click()
   await expect(day).toContainText(summary)
   await expect(day).toContainText('From 2 logs')
   expect(sent[1]).toContain('Cooked rice this morning')
@@ -636,9 +665,66 @@ test('several logs in one day become one summary and one doodle', async ({ page 
   // With one log left there is nothing to sum up.
   await page.locator('.entry').first().getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Delete entry' }).click()
-  await page.goto('/#/')
   await expect(page.locator('.entry')).toHaveCount(1)
   await expect(day).toHaveCount(0)
+})
+
+test('the AI draws what is not on the list, and the doodle can still be changed by hand', async ({ page }) => {
+  await fakeGroq(page)
+  await page.route('https://api.groq.com/**/chat/completions', async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    const answer = route.request().postData()!.includes('You draw one simple object')
+      ? { flies: false, shapes: [{ fill: 'blue', d: 'M10 80 Q12 40 45 40 Q76 40 78 80 Z' }, { fill: 'white', d: 'O 84 66 11 10' }, { fill: 'black', d: 'O 87 63 1.6' }, { fill: 'red', d: 'M0 0 url(#x)' }] }
+      : { ...picture, title: 'Turtles', things: [], draw: 'a turtle' }
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message: { content: JSON.stringify(answer) } }] } })
+  })
+  await addKey(page)
+  await page.goto('/')
+  await write(page, 'We saw baby turtles')
+  const turtle = page.getByRole('img', { name: /Doodle: turtle/ }).first()
+  await expect(turtle).toBeVisible()
+  await page.reload()
+  await expect(turtle).toBeVisible()
+  await page.locator('main a.stage').click()
+  await shot(page, 'own')
+  await page.getByRole('button', { name: 'Change doodle' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('radio', { name: 'Turtle' })).toBeChecked()
+  await expect(sheet.getByRole('radiogroup', { name: 'What you did' }).getByRole('radio')).toHaveCount(75)
+  await shot(page, 'own-sheet')
+  await sheet.getByRole('heading', { name: 'Hard days' }).scrollIntoViewIfNeeded()
+  await shot(page, 'own-sheet-end')
+  await noSidewaysScroll(page)
+  await sheet.getByRole('radio', { name: 'Sad' }).check({ force: true })
+  await sheet.getByRole('button', { name: 'Use' }).click()
+  await expect(page.getByRole('img', { name: /Doodle: turtle.*Mood: sad/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Change doodle' }).click()
+  await sheet.getByRole('radio', { name: 'Fishing', exact: true }).check({ force: true })
+  await sheet.getByRole('button', { name: 'Use' }).click()
+  await expect(page.getByRole('img', { name: /Doodle: fishing/ }).first()).toBeVisible()
+})
+
+test('a drawing the AI made earlier shows on its day, in the calendar and in the sheet', async ({ page }) => {
+  await fillMonth(page, [5])
+  await page.evaluate(async () => {
+    const d = await new Promise<IDBDatabase>((ok) => { const o = indexedDB.open('kwento'); o.onsuccess = () => ok(o.result) })
+    const tx = d.transaction('days', 'readwrite')
+    const own = { name: 'turtle', shapes: ['b:M50 89 Q51 65 70 65 Q88 65 89 89 Z', 'w:O91 80 5 5', 'k:O92.5 78.5 0.8 0.8'] }
+    tx.objectStore('days').put({ day: '2026-10-05', chosen: false, scene: { sky: 'day', weather: 'sunny', place: 'sea', things: [], mood: 'happy', own } })
+    await new Promise((ok) => (tx.oncomplete = ok))
+    d.close()
+  })
+  await page.goto('/#/day/2026-10-05')
+  const turtle = page.getByRole('img', { name: 'Doodle: turtle. Sunny. Mood: happy.' })
+  await expect(turtle).toBeVisible()
+  expect(await turtle.locator('path').count()).toBeGreaterThan(20)
+  await shot(page, 'own-saved')
+  await page.getByRole('button', { name: 'Change doodle' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('radio', { name: 'Turtle' })).toBeChecked()
+  await sheet.getByRole('radio', { name: 'Fishing', exact: true }).check({ force: true })
+  await sheet.getByRole('button', { name: 'Use' }).click()
+  await expect(page.getByRole('img', { name: /Doodle: fishing/ })).toBeVisible()
 })
 
 test('each month shows only its own days, with its arrows beside the name', async ({ page }) => {
@@ -892,6 +978,29 @@ test('the past days are on today, and the week and the month can be shared as pi
 
 test.describe('with animations on', () => {
 test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+test('on a tablet the doodle side leaves from where it stood, also after scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/')
+  for (const [i, text] of ['Cooked rice', 'Read a book', 'Walked the dog', 'Went to sleep', 'Movie night'].entries()) {
+    await write(page, text)
+    await expect(page.locator('.entry')).toHaveCount(i + 1)
+    await expect(page.locator('dialog')).toHaveCount(0)
+  }
+  await page.waitForTimeout(500)
+  const [stood, left] = await page.evaluate(async () => {
+    scrollTo(0, 400)
+    await new Promise(requestAnimationFrame)
+    const top = document.querySelector('.side')!.getBoundingClientRect().top
+    return new Promise<number[]>((done) => {
+      new MutationObserver((_, all) => {
+        const old = document.querySelector('.passing .side')
+        if (old) (all.disconnect(), done([top, old.getBoundingClientRect().top]))
+      }).observe(document.body, { childList: true })
+      location.hash = '#/month'
+    })
+  })
+  expect(Math.abs(left - stood)).toBeLessThan(2)
+})
 test('tabs fade, and other pages slide the way the user is going', async ({ page }) => {
   await page.goto('/')
   const way = () => page.evaluate(() => document.documentElement.dataset.way)

@@ -3,10 +3,11 @@ import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettin
 import { clock, fromKey } from '../dates.js'
 import { seedOf } from '../seed.js'
 import { withFeel } from '../scene/feel.js'
+import { readDrawing } from '../scene/own.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
 import type { Entry, KeyName, Problem, Settings } from '../types.js'
 import { readDescription, userText, type Description } from './prompt.js'
-import { AiError, describeWithGoogle, describeWithGroq, describeWithNvidia, hearWithGoogle, hearWithGroq, SHARED, type Heard } from './providers.js'
+import { AiError, describeWithGoogle, describeWithGroq, describeWithNvidia, drawWithGoogle, drawWithGroq, drawWithNvidia, hearWithGoogle, hearWithGroq, SHARED, type Heard } from './providers.js'
 
 export const working = new Set<string>()
 
@@ -53,6 +54,21 @@ export const whenOf = (entry: Pick<Entry, 'day' | 'createdAt'>) => {
   return day
 }
 
+const willPass = (problem: Problem) => problem === 'offline' || problem === 'limit'
+const whyFailed = (error: unknown): Problem => (error instanceof AiError ? error.problem : 'failed')
+
+/** Has the AI draw something that is not on the lists. The day keeps its drawing until something else is asked for. */
+async function drawOwn(day: string, name: string, settings: Settings) {
+  const before = await getDay(day)
+  if (before?.chosen) return undefined
+  if (before?.scene.own?.name.toLowerCase() === name.toLowerCase()) return before.scene.own
+  return firstThatWorks(settings, [
+    ['groqKey', async (key) => readDrawing(await drawWithGroq(key, name), name)],
+    ['googleKey', async (key) => readDrawing(await drawWithGoogle(key, name), name)],
+    ['nvidiaKey', async (key) => readDrawing(await drawWithNvidia(key, name), name)],
+  ])
+}
+
 async function describe(entry: Entry, settings: Settings) {
   const all = await entriesOn(entry.day)
   const others = all.filter((e) => e.id !== entry.id && e.text).map((e) => `${clock(e.createdAt)}: ${e.text}`).join('\n')
@@ -69,9 +85,18 @@ async function describe(entry: Entry, settings: Settings) {
     ])
   } catch (error) {
     // A picture and title always appear. Only problems that pass by themselves are tried again later.
-    const why = error instanceof AiError ? error.problem : 'failed'
-    if (why === 'offline' || why === 'limit') problem = why
-    result = { title: pickTitle(entry.text), summary: '', scene: fallback }
+    const why = whyFailed(error)
+    if (willPass(why)) problem = why
+    result = { title: pickTitle(entry.text), summary: '', scene: fallback, draw: '' }
+  }
+  if (result.draw) {
+    try {
+      result.scene.own = await drawOwn(entry.day, result.draw, settings)
+    } catch (error) {
+      // The ready-made doodle is shown meanwhile.
+      const why = whyFailed(error)
+      if (willPass(why)) problem = why
+    }
   }
   await saveScene({ day: entry.day, scene: withFeel(result.scene, all.map((e) => e.feel)), chosen: false })
   // Made from the words as they were sent, so a summary of older words is never shown.

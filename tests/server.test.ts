@@ -124,6 +124,10 @@ describe('copying the diary', () => {
     const got = await sync(me, 0, [sent], [day()])
     expect(got.entries).toEqual([{ ...sent, text: sent.text.replace('\0', ''), title: 'half \ufffd' }])
     expect(got.days).toEqual([day()])
+    const drawn = { ...day('2026-12-25T11:00:00.000Z'), scene: { ...day().scene, own: { name: 'giraffe', shapes: ['c:M50 50 L60 60', 'k:O70 40 3 3'] } } }
+    const again = await sync(me, got.since, [], [drawn])
+    expect(again.days).toEqual([drawn])
+    got.since = again.since
     expect(await sync(me, got.since)).toEqual({ entries: [], days: [], since: got.since, more: false, shared: [] })
   })
   it('lets the latest change win, whichever arrives first', async () => {

@@ -15,7 +15,7 @@ Lifelog is white, with black stick-figure doodles in a calendar grid and blue ac
 
 | Part | Ours |
 |---|---|
-| Picture style | Hand-drawn doodles: one character acts out what the day was about, with lines that move a little. 33 activities, 8 moods, 17 characters |
+| Picture style | Hand-drawn doodles: one character acts out what the day was about, with lines that move a little. 74 activities, 8 moods, 17 characters. When none fits, the AI draws the object beside the character |
 | Colors | The user picks. First design: pale blue paper, dark ink, one coral accent. 16 palettes in `src/doodle/look.ts`, each with a dark version. Text is always ink on paper, never the accent |
 | Home | Opens on today: the date, the day's picture and the record button. Earlier days are listed below |
 | Calendar | 16 layouts. First design: photos pinned on a clothesline. Changed in Settings, Design |

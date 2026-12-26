@@ -29,6 +29,20 @@ describe('choosing a picture without AI', () => {
     expect(plain.sky).toBe('night')
     expect(pickScene('', new Date(2026, 0, 1, 7)).sky).toBe('morning')
   })
+  it('finds the new activities in English and Tagalog', () => {
+    const says = (words: Record<string, string>) => { for (const [text, thing] of Object.entries(words)) expect(pickScene(text, evening).things[0], text).toBe(thing) }
+    says({
+      'Nagpagupit ako kanina': 'scissors', 'Did the laundry all day': 'laundry', 'Naglinis ng bahay': 'broom', 'Took a long shower': 'bath', 'Naghugas ng pinggan': 'dishes', 'Bumili ako ng sapatos': 'clothes',
+      'Fixed the door': 'tools', 'We moved in today': 'boxes', 'Had a long meeting': 'meeting', 'Finals week': 'exam', 'My sister graduated': 'diploma', 'Nag-ihaw kami': 'grill', 'Got ice cream': 'icecream', 'A beer after work': 'drinks',
+      'The baby smiled': 'baby', 'Kasal ng pinsan ko': 'wedding', 'Two hours on the jeepney': 'bus', 'Took the MRT': 'train', 'Rode my motorcycle': 'motorbike', 'Lumangoy kami sa dagat': 'swim', 'Went fishing': 'fishing',
+      'Camping sa bundok': 'campfire', 'Nagpalipad ng saranggola': 'kite', 'We watched the stars': 'stars', 'Naglaro ako buong gabi': 'game', 'Nanood ng sine': 'movie', 'Board game night': 'cards', 'Videoke hanggang gabi': 'karaoke',
+      'We danced': 'dance', 'I painted the sky': 'paint', 'Naglaro kami ng basketball': 'basketball', 'Went jogging': 'run', 'Yoga in the morning': 'yoga', 'Pumunta kami sa perya': 'fair', 'Merry Christmas': 'christmas',
+      'New year na': 'fireworks', 'Undas ngayon': 'memorial', 'We broke up': 'heartbreak', 'Nag-away kami': 'argument', 'Went to the dentist': 'tooth',
+    })
+  })
+  it('is not fooled by words that only look the same', () => {
+    for (const text of ['Running late again', 'We went away', 'My phone died', 'It was not fair', 'Isang buwan na']) expect(pickScene(text, evening).things.filter((t) => t !== 'phone'), text).toEqual([])
+  })
   it('never uses more than three things', () => {
     expect(pickScene('cat dog cake book phone car bike', evening).things).toHaveLength(3)
   })
@@ -45,13 +59,20 @@ describe('reading an AI answer', () => {
     expect(scene).toEqual({ ...plain, things: ['cat', 'dog', 'cup'] })
   })
   it('asks for the summary before the picture, and says what each choice draws', () => {
-    expect(Object.keys(SCHEMA.properties)).toEqual(['summary', 'title', 'sky', 'weather', 'place', 'things', 'mood'])
+    expect(Object.keys(SCHEMA.properties)).toEqual(['summary', 'title', 'sky', 'weather', 'place', 'things', 'mood', 'draw'])
     expect(SCHEMA.required).toEqual(Object.keys(SCHEMA.properties))
     expect(SYSTEM).toContain('meal (eating)')
     expect(SYSTEM).toContain('dumbbell (exercise)')
     expect(SYSTEM).toContain('sea (at the sea)')
   })
 
+  it('names what to draw when nothing on the lists fits', () => {
+    const drawOf = (draw: unknown) => readDescription(JSON.stringify({ title: 'Zoo', draw }), plain).draw
+    expect(drawOf('a Giraffe.')).toBe('Giraffe')
+    expect(['', ' ', 'none', 'N/A', null, 5].map(drawOf)).toEqual(['', '', '', '', '', ''])
+    expect(drawOf('<img src=x> '.repeat(20)).length).toBeLessThanOrEqual(40)
+    expect(SYSTEM).toContain('draw:')
+  })
   it('keeps a short summary of the day, and works without one', () => {
     expect(readDescription('{"title":"Hi","summary":" I cooked.\\n Then I slept. "}', plain).summary).toBe('I cooked. Then I slept.')
     expect(readDescription('{"title":"Hi","summary":7}', plain).summary).toBe('')

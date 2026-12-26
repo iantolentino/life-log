@@ -3,7 +3,7 @@ import { dayKey, fromKey, isDayKey, longDay, monthName, moveMonth, shortDay } fr
 import { daysBetween, getDay, letAppChooseScene, moveEntry, patchEntry, saveScene } from '../db.js'
 import { h } from '../dom.js'
 import { saveWriting } from '../entries.js'
-import { ACT_NAMES, act, actOf, sceneFor } from '../doodle/acts.js'
+import { act, actOf, GROUPS, sceneFor, type ActName } from '../doodle/acts.js'
 import { doodle, moodFace, weatherPicture } from '../doodle/draw.js'
 import { MOODS, type Scene } from '../scene/parts.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
@@ -83,11 +83,13 @@ export async function pictureSheet(day: string) {
   const current = await getDay(day)
   if (!current) return
   const who = look().character
-  let doing = actOf(current.scene)
+  // "own" is the AI's own drawing for this day, which can be kept while the mood or weather changes.
+  const before: ActName | 'own' = current.scene.own ? 'own' : actOf(current.scene)
+  let doing = before
   let mood = current.scene.mood
   let weather: Scene['weather'] | null = null
   const scene = (): Scene => {
-    const base = doing === actOf(current.scene) ? { ...current.scene, mood } : sceneFor(doing, mood, current.scene)
+    const base = doing === before || doing === 'own' ? { ...current.scene, mood } : sceneFor(doing, mood, current.scene)
     return weather && doing !== 'rain' ? { ...base, weather } : base
   }
   const stage = h('div', { class: 'stage small' })
@@ -102,8 +104,10 @@ export async function pictureSheet(day: string) {
       ...MOODS.map((m) => pick('mood', nice(m), m === mood, moodFace(m, who), () => (mood = m))))),
     h('section', { class: 'section' }, h('h2', {}, 'Weather'), h('div', { class: 'designs four', role: 'radiogroup', 'aria-label': 'Weather' },
       ...(['clear', 'sunny', 'cloudy', 'windy'] as const).map((w) => pick('weather', w === 'clear' ? 'None' : nice(w), w === current.scene.weather, weatherPicture(w), () => (weather = w))))),
-    h('section', { class: 'section' }, h('h2', {}, 'What you did'), h('div', { class: 'designs three', role: 'radiogroup', 'aria-label': 'What you did' },
-      ...ACT_NAMES.map((name) => pick('act', act(name).name, name === doing, doodle(sceneFor(name, 'calm', current.scene), name, { who }), () => (doing = name))))),
+    h('section', { class: 'section' }, h('h2', {}, 'What you did'), h('div', { class: 'groups', role: 'radiogroup', 'aria-label': 'What you did' },
+      ...(current.scene.own ? [h('h3', {}, 'Drawn for this day'), h('div', { class: 'designs three' }, pick('act', nice(current.scene.own.name), true, doodle(current.scene, day, { who }), () => (doing = 'own')))] : []),
+      ...GROUPS.flatMap(([title, names]) => [h('h3', {}, title), h('div', { class: 'designs three' },
+        ...names.map((name) => pick('act', act(name).name, name === doing, doodle(sceneFor(name, 'calm', current.scene), name, { who }), () => (doing = name))))]))),
     actionButton('Let the app choose', 'Choosing…', async () => {
       await letAppChooseScene(day)
       await newPicture(day)

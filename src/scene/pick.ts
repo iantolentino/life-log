@@ -25,15 +25,42 @@ const THING: Hints<Scene['things'][number]> = {
   friends: 'friend|friends|kaibigan|barkada|family|pamilya|cousins|mama|papa|nanay|tatay|kapatid|reunion',
   person: 'girlfriend|boyfriend|wife|husband|asawa|jowa|alone|mag-isa',
   laptop: 'laptop|computer|coding|code|work|trabaho|program', phone: 'phone|call|called|tawag|text|chat|video call',
-  book: 'book|read|reading|libro|nagbasa|study|exam|class|klase', plant: 'plant|plants|halaman|garden|hardin',
-  flowers: 'flower|flowers|bulaklak|wedding|kasal', car: 'car|kotse|drive|drove|grab|taxi', bike: 'bike|bicycle|bisikleta|cycling',
-  boat: 'boat|bangka|ferry|barko', plane: 'plane|flight|airport|eroplano|abroad', gift: 'gift|regalo|present|christmas|pasko',
-  ball: 'basketball|football|volleyball|game|laro|naglaro|sports', guitar: 'guitar|gitara|music|musika|song|kanta|concert|band',
+  book: 'book|read|reading|libro|nagbasa|study|class|klase', plant: 'plant|plants|halaman|garden|hardin',
+  flowers: 'flower|flowers|bulaklak', car: 'car|kotse|drive|drove|grab|taxi', bike: 'bike|bicycle|bisikleta|cycling',
+  boat: 'boat|bangka|ferry|barko', plane: 'plane|flight|airport|eroplano|abroad', gift: 'gift|regalo|present',
+  ball: 'football|soccer|volleyball|tennis|badminton|pickleball|sports|bola', guitar: 'guitar|gitara|music|musika|song|kanta|concert|band',
   camera: 'photo|photos|picture|camera|litrato', umbrella: 'umbrella|payong|rain|ulan|umuulan',
   bag: 'bag|trip|travel|biyahe|shopping|mall', letter: 'letter|email|liham|mail', money: 'money|pera|salary|sweldo|bills|bayad|paid|bank',
-  medicine: 'medicine|gamot|sick|sakit|may sakit|fever|lagnat|headache', dumbbell: 'gym|workout|exercise|lift|run|running|jog|ehersisyo',
+  medicine: 'medicine|gamot|sick|sakit|may sakit|fever|lagnat|headache', dumbbell: 'gym|workout|exercise|lift|ehersisyo',
   candle: 'pray|prayer|dasal|church|simbahan|misa|mass|candle',
+  scissors: 'haircut|hair cut|barber|barbero|salon|parlor|gupit|nagpagupit|nagpa-gupit|magpagupit',
+  laundry: 'laundry|labada|naglaba|maglaba|nilabhan|washing machine|sampay|nagsampay',
+  broom: 'clean|cleaned|cleaning|linis|naglinis|maglinis|nilinis|walis|nagwalis|sweep|swept|mop|mopped|vacuumed|tidied|chores',
+  bath: 'shower|bath|bathtub|ligo|naligo|maligo', dishes: 'dishes|hugas|naghugas|nag hugas|hugasin',
+  clothes: 'clothes|damit|dress|shoes|sapatos|outfit|ukay|ukay-ukay', tools: 'fixed|fixing|repair|repaired|repairs|inayos|kinumpuni|tools|karpintero',
+  boxes: 'moving out|moving in|moved out|moved in|new apartment|new house|lumipat|naglipat|lipat bahay|unpacked|unpacking|parcel|shopee|lazada',
+  meeting: 'meeting|meetings|presentation|presented|interview|pulong|miting|seminar', exam: 'exam|exams|quiz|midterms|finals|pagsusulit',
+  diploma: 'graduate|graduated|graduation|nagtapos|nakapagtapos|diploma',
+  grill: 'bbq|barbecue|barbeque|grill|grilled|ihaw|inihaw|ihaw-ihaw|nag-ihaw|samgyup|samgyupsal', icecream: 'ice cream|sorbetes|gelato|halo-halo|halo halo',
+  drinks: 'beer|wine|drinks|cocktail|cocktails|inuman|nag-inuman|nag inuman|tagay|alak', baby: 'baby|babies|sanggol|newborn|pregnant|buntis|anak',
+  wedding: 'wedding|kasal|ikinasal|got married|got engaged', bus: 'bus|jeep|jeepney|commute|commuted|nag-commute|nag commute|nagcommute',
+  train: 'train|tren|mrt|lrt|subway', motorbike: 'motorbike|motorcycle|motor|scooter|angkas|joyride',
+  swim: 'swim|swam|swimming|pool|langoy|lumangoy|nag-swimming|nagswimming', fishing: 'fishing|mangisda|nangisda|pangingisda|namingwit',
+  campfire: 'camping|campfire|bonfire|tent', kite: 'kite|kites|saranggola', stars: 'stars|stargazing|bituin|mga bituin|full moon|eclipse|meteor shower',
+  game: 'game|games|gaming|video game|video games|laro|naglaro|naglalaro|mobile legends|ml|valorant|roblox|minecraft|playstation|nintendo|xbox|dota',
+  movie: 'movie|movies|cinema|sine|nanood|netflix|k-drama|kdrama|tv|film|anime', cards: 'cards|card game|board game|board games|baraha|monopoly|chess|mahjong|tongits|scrabble|puzzle',
+  karaoke: 'karaoke|videoke|sang|singing|kumanta|kantahan', dance: 'dance|danced|dancing|sayaw|sumayaw|sayawan|clubbing|disco|zumba',
+  paint: 'paint|painted|painting|draw|drawing|drew|sketch|nagpinta|gumuhit|nag-drawing|nagdrawing|crafts', basketball: 'basketball|nba',
+  run: 'running(?! late| out| low| errands)|jog|jogged|jogging|marathon|fun run|went for a run|takbo|tumakbo', yoga: 'yoga|pilates|stretching|meditate|meditated|meditation|nag-yoga',
+  fair: 'fun fair|funfair|carnival|amusement park|theme park|enchanted kingdom|perya|fiesta|disneyland|ferris wheel',
+  christmas: 'christmas|xmas|pasko|noche buena|simbang gabi', fireworks: 'fireworks|paputok|new year|bagong taon|media noche',
+  memorial: 'funeral|cemetery|sementeryo|libing|burol|lamay|undas|passed away|namatay|pumanaw|(?<!(?:phone|battery|laptop) )died',
+  heartbreak: 'heartbroken|heartbreak|broke up|breakup|break up|break-up|naghiwalay|hiwalayan',
+  argument: 'argue|argued|argument|fight|fought|quarrel|nag-away|nagaway|nag away|inaway|nagtalo', tooth: 'dentist|dentista|tooth|teeth|toothache|ngipin|braces',
 }
+
+/** "Naglaro kami ng basketball" is about basketball. A game is drawn only when no kind of game is named. */
+const PLAYED: Scene['things'][number][] = ['ball', 'basketball', 'cards']
 
 const MOOD: Hints<Scene['mood']> = {
   sad: 'sad|malungkot|cry|cried|umiyak|miss|lonely|heartbroken|died|namatay',
@@ -76,11 +103,13 @@ export function skyAt(date: Date): Scene['sky'] {
 
 export function pickScene(text: string, when: Date): Scene {
   const t = text.toLowerCase()
+  const said = matches(THING, t).sort((a, b) => a.at - b.at).map((m) => m.name)
+  const things = said.some((x) => PLAYED.includes(x)) ? said.filter((x) => x !== 'game') : said
   return {
     sky: first(SKY, t, skyAt(when)),
     weather: first(WEATHER, t, 'clear'),
     place: first(PLACE, t, 'home'),
-    things: matches(THING, t).sort((a, b) => a.at - b.at).slice(0, MAX_THINGS).map((m) => m.name),
+    things: things.slice(0, MAX_THINGS),
     mood: first(MOOD, t, 'calm'),
   }
 }

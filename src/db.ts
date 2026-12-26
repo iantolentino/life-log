@@ -162,7 +162,7 @@ export async function letAppChooseScene(day: string) {
   const tx = (await db()).transaction(['days', 'changes'], 'readwrite')
   const old = await tx.objectStore('days').get(day)
   if (old) {
-    await tx.objectStore('days').put(stamped({ ...old, chosen: false }, old))
+    await tx.objectStore('days').put(stamped({ ...old, scene: { ...old.scene, own: undefined }, chosen: false }, old))
     note(tx, `d:${day}`)
   }
   await tx.done

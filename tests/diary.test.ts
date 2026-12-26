@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { processEntry, processWaiting } from '../src/ai/process.js'
+import { newPicture, processEntry, processWaiting } from '../src/ai/process.js'
 import { BackupError, makeBackup, openBackup } from '../src/backup.js'
-import { addDraft, allEntries, deleteEntry, deleteEverything, entriesOn, getAudio, getDay, getDrafts, getEntry, getSettings, moveEntry, patchEntry, saveScene, saveSettings } from '../src/db.js'
+import { addDraft, allEntries, deleteEntry, deleteEverything, entriesOn, getAudio, getDay, getDrafts, getEntry, getSettings, letAppChooseScene, moveEntry, patchEntry, saveScene, saveSettings } from '../src/db.js'
 import { saveRecording, saveWriting } from '../src/entries.js'
 import { pickScene } from '../src/scene/pick.js'
 
@@ -75,6 +75,58 @@ describe('AI steps', () => {
     await settle(entry.id)
     expect(await getEntry(entry.id)).toMatchObject({ text: 'Pumunta kami sa dagat', title: 'Araw sa dagat', todo: null, problem: null, cutShort: false })
     expect((await getDay(DAY))!.scene).toMatchObject({ place: 'sea', things: ['boat'] })
+  })
+  const drawing = { flies: false, shapes: [{ fill: 'red', d: 'M10 10 L90 10 L90 90 L10 90 Z' }, { fill: 'black', d: 'O 50 50 10' }] }
+  const zoo = { ...picture, things: [], draw: 'a giraffe' }
+  const isDrawing = (body: string) => body.includes('You draw one simple object')
+  /** Answers the two questions apart, and keeps what was asked. */
+  function zooDay(draw: () => Response) {
+    const asked: string[] = []
+    internet(() => { throw new Error('not used') })
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => {
+      asked.push(String(init.body))
+      return isDrawing(String(init.body)) ? draw() : chat(zoo)
+    }))
+    return () => asked.filter(isDrawing)
+  }
+  it('has the AI draw what is not on the lists, and keeps that drawing for the day', async () => {
+    await saveSettings({ groqKey: 'gsk_test_key' })
+    const drawings = zooDay(() => chat(drawing))
+    const entry = await saveWriting('We saw giraffes at the zoo with Secret Person', DAY)
+    await settle(entry.id)
+    const own = (await getDay(DAY))!.scene.own!
+    expect(own.name).toBe('giraffe')
+    expect(own.shapes).toHaveLength(2)
+    expect(drawings()).toHaveLength(1)
+    // Only the object is sent the second time, not the diary.
+    expect(drawings()[0]).not.toContain('Secret Person')
+    await settle((await saveWriting('Then we went home', DAY)).id)
+    expect(drawings()).toHaveLength(1)
+    expect((await getDay(DAY))!.scene.own).toEqual(own)
+    await letAppChooseScene(DAY)
+    await newPicture(DAY)
+    expect(drawings()).toHaveLength(2)
+    const copy = await makeBackup()
+    await deleteEverything()
+    await openBackup(copy)
+    expect((await getDay(DAY))!.scene.own).toEqual(own)
+  })
+  it('shows a ready-made doodle when the drawing fails, and tries again when the limit is over', async () => {
+    await saveSettings({ groqKey: 'gsk_test_key' })
+    zooDay(() => chat({ flies: false, shapes: [] }))
+    const entry = await saveWriting('Zoo', DAY)
+    await settle(entry.id)
+    expect(await getEntry(entry.id)).toMatchObject({ title: 'Araw sa dagat', todo: null, problem: null })
+    expect((await getDay(DAY))!.scene).toMatchObject({ place: 'sea' })
+    expect((await getDay(DAY))!.scene.own).toBeUndefined()
+    zooDay(() => answer({}, 429))
+    await newPicture(DAY)
+    expect(await getEntry(entry.id)).toMatchObject({ todo: 'describe', problem: 'limit' })
+    zooDay(() => chat(drawing))
+    await processWaiting()
+    await settle(entry.id)
+    expect(await getEntry(entry.id)).toMatchObject({ todo: null, problem: null })
+    expect((await getDay(DAY))!.scene.own?.name).toBe('giraffe')
   })
   it('keeps the recording and says why when there is no key', async () => {
     const entry = await saveRecording(recording())

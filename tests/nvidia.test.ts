@@ -28,6 +28,13 @@ describe('NVIDIA relay', () => {
     expect(await response.json()).toEqual({ content: '{"title":"Hi"}' })
     expect(sent.every((s) => s.url.startsWith('https://integrate.api.nvidia.com/v1/'))).toBe(true)
   })
+  it('asks for a drawing with instructions of its own', async () => {
+    await ask({ draw: 'giraffe' })
+    const { messages } = JSON.parse(String(sent.at(-1)!.init!.body)) as { messages: { content: string }[] }
+    expect(messages[0].content).toContain('You draw one simple object')
+    expect(messages[1].content).toBe('giraffe')
+    expect((await ask({ draw: ' ' })).status).toBe(400)
+  })
   it('moves to the next live model when one is retired', async () => {
     chat = (model) => (model === 'new/model-instruct' ? json({ choices: [{ message: { content: 'ok' } }] }) : json({}, 410))
     expect(await (await ask({ text: 'My day' })).json()).toEqual({ content: 'ok' })

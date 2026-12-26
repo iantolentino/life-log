@@ -34,7 +34,7 @@ const note = (text: string) => h('p', { class: 'under' }, text)
 const EMPTY: Scene = { sky: 'day', weather: 'clear', place: 'home', things: [], mood: 'happy' }
 const SAMPLE: Cell[] = Array.from({ length: 20 }, (_, i) => ({
   key: `2026-12-${String(i + 1).padStart(2, '0')}`, day: i + 1, today: false, future: false, favorite: false,
-  scene: i % 7 === 6 ? null : sceneFor(ACT_NAMES[(i * 5 + 2) % ACT_NAMES.length], MOODS[(i * 3) % MOODS.length], EMPTY),
+  scene: i % 7 === 6 ? null : sceneFor(ACT_NAMES[(i * 5 + 2) % 34], MOODS[(i * 3) % MOODS.length], EMPTY),
 }))
 const CUP = sceneFor('coffee', 'happy', EMPTY)
 

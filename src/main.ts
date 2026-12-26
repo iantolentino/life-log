@@ -37,7 +37,8 @@ const tab = (name: 'today' | 'month' | 'find' | 'settings', label: string, href:
 const tabs = [tab('today', 'Today', '#/'), tab('month', 'Calendar', '#/month'), tab('find', 'Find', '#/find'), tab('settings', 'Settings', '#/settings')]
 const talk = h('button', { class: 'talk', type: 'button', 'aria-label': 'Talk about today', onClick: () => recordSheet(() => location.hash.length > 2 && (location.hash = '#/')) }, icon('mic'))
 const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs[0].el, tabs[1].el, talk, tabs[2].el, tabs[3].el)
-const page = h('div', { class: 'page' }, back, h('div', { class: 'top' }, h('div', { class: 'name' }, before, title, after), tools), main)
+const top = h('div', { class: 'top' }, h('div', { class: 'name' }, before, title, after), tools)
+const page = h('div', { class: 'page' }, back, top, main)
 nav.hidden = true
 document.body.prepend(page, nav)
 
@@ -98,6 +99,7 @@ function slide(way: 'on' | 'back' | 'tab', change: () => void) {
   // Quick taps: only one old page leaves at a time.
   document.querySelector('.passing')?.remove()
   const { top, left, width } = page.getBoundingClientRect()
+  const stood = page.querySelector('.side')?.getBoundingClientRect().top ?? 0
   const old = page.cloneNode(true) as HTMLElement
   old.classList.add('passing')
   old.inert = true
@@ -108,6 +110,12 @@ function slide(way: 'on' | 'back' | 'tab', change: () => void) {
   document.documentElement.dataset.way = way
   change()
   page.before(old)
+  // The side that stays put while scrolling must also leave from where it stood.
+  const oldSide = old.querySelector<HTMLElement>('.side')
+  if (oldSide && getComputedStyle(oldSide).position === 'sticky') {
+    Object.assign(oldSide.style, { position: 'relative', top: '0' })
+    oldSide.style.top = `${stood - oldSide.getBoundingClientRect().top}px`
+  }
   const side = way === 'on' ? 100 : -100
   const timing = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
   const fades = way === 'tab'
@@ -160,7 +168,9 @@ function draw(view: View, moved: boolean) {
   document.title = `${view.title} | Lifelog`
   const parts = (from: number, to?: number) => view.nodes.slice(from, to).filter((n): n is Node => Boolean(n))
   main.className = view.split ? 'split' : ''
-  main.replaceChildren(...(view.split ? [h('div', { class: 'side' }, ...parts(0, view.split)), h('div', { class: 'rest' }, ...parts(view.split))] : parts(0)))
+  // On a tablet the title stays beside the words with the doodle, so it belongs to that side.
+  if (!view.split) main.before(top)
+  main.replaceChildren(...(view.split ? [h('div', { class: 'side' }, top, ...parts(0, view.split)), h('div', { class: 'rest' }, ...parts(view.split))] : parts(0)))
   back.hidden = !view.back
   if (view.back) {
     back.href = view.back.href

@@ -69,7 +69,6 @@ export async function todayView(): Promise<View> {
         : h('div', { class: 'stage' }, doodle(pickScene('', new Date()), today, { who, size: 'l', moving: true, alone: true })),
       !entries.length && h('p', { class: 'lead' }, 'How was your day? Tap the microphone and talk. A doodle of your day appears here.'),
       h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: () => writeSheet(dayKey(), () => {}) }, icon('pen'), entries.length ? 'Write more' : 'Write instead')),
-      inShort(day, entries),
       ...entries.map(entryCard),
       past,
     ],
