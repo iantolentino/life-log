@@ -13,10 +13,10 @@ Version 0.3 (2026-12-26): accounts, online copy, feelings, tablets.
 
 ## Next
 
-1. The user connects Neon (free) to the Vercel project `kwento-diary` and accepts its terms. Vercel then sets `DATABASE_URL`.
-2. Set `SETUP_CODE_HASH` in Vercel: SHA-256 of the code in `setup-code.txt` with only its letters and numbers. The file is on the user's computer and never in git.
-3. Deploy again. The build creates the tables. Until then the app says the database is not connected, and everything else works.
-4. The user creates their own account in the app, then one for their partner.
+1. The user creates their own online account in the app (Settings, Online copy), then one for their partner. The code is in `setup-code.txt` on their computer.
+2. Check that the first real copy arrives: Settings, Online copy should say "All your words are copied."
+
+Done on 2026-12-26: Neon connected to `kwento-diary`, `SETUP_CODE_HASH` set for Production, tables created by the deploy. A new setup code needs a new hash there and a redeploy.
 
 An email when the password changes was asked for as optional. It needs an email service and is not built. Changing the password works in Settings, Online copy.
 
@@ -44,7 +44,7 @@ An email when the password changes was asked for as optional. It needs an email 
 
 ## Not proven yet
 
-- The real Neon database. Tests use the same Postgres queries in a small local one (PGlite).
+- Copying entries to the real Neon database. Sign-in checks there work. Copying is tested with the same queries in a small local Postgres (PGlite).
 - Real Groq, Google and NVIDIA keys. The tests use stand-in answers. The request formats follow their docs.
 - Recording on a real iPhone: 5 minutes, screen lock, phone call, reopening the app.
 - How well Taglish is written down.
