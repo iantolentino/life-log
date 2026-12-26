@@ -121,6 +121,14 @@ function slide(way: 'on' | 'back' | 'tab', change: () => void) {
   }, fades ? FADE.come.delay + FADE.come.duration : timing.duration)
 }
 
+// A page that redraws under a finger would swallow the tap, so a redraw waits until the finger is up. It never waits long.
+let pressed = false
+addEventListener('pointerdown', () => (pressed = true), true)
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(() => (pressed = false)), true)
+async function fingerUp() {
+  for (let i = 0; pressed && i < 50; i++) await new Promise((next) => setTimeout(next, 30))
+}
+
 async function show(moved: boolean) {
   const mine = ++round
   if (moved) stopPlaying()
@@ -131,6 +139,7 @@ async function show(moved: boolean) {
     console.error('Page could not open', error)
     view = brokenView()
   }
+  if (!moved) await fingerUp()
   if (mine !== round) return
   const to = placeOf(view)
   const way = moved ? wayTo(to) : 'on'

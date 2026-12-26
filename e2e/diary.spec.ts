@@ -740,6 +740,22 @@ test('find lists seven entries, more on request, and favorites from the top', as
   await expect(rows).toContainText('Story number 9')
 })
 
+test('a tap is not lost when the page redraws under the finger', async ({ page }) => {
+  await page.goto('/')
+  await write(page, 'First story')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  const more = (await page.getByRole('button', { name: 'Write more' }).boundingBox())!
+  await page.mouse.move(more.x + more.width / 2, more.y + more.height / 2)
+  await page.mouse.down()
+  // The same call the app makes when something was saved or copied.
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.entry button[aria-label=Favorite]')!.click() })
+  await page.waitForTimeout(300)
+  await page.mouse.up()
+  await expect(page.getByLabel('What happened?')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Favorite', includeHidden: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('the backup reminder is on the Backup page only', async ({ page }) => {
   await page.goto('/')
   for (let i = 1; i <= 5; i++) {
@@ -895,8 +911,17 @@ test('tabs fade, and other pages slide the way the user is going', async ({ page
   await go(() => page.locator('.back-link').click(), 'Settings', 'back')
   await go(tab('Today'), 'Today', 'tab')
   // The mark behind the open tab glides over from the last one.
+  const glided = page.evaluate(() => new Promise((done) => {
+    const until = performance.now() + 4000
+    const look = () => {
+      if (document.querySelector('nav [aria-current]')!.getAnimations({ subtree: true }).length) done(true)
+      else if (performance.now() > until) done(false)
+      else requestAnimationFrame(look)
+    }
+    look()
+  }))
   await tab('Find')()
-  expect(await page.locator('nav [aria-current]').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0)
+  expect(await glided).toBe(true)
   await go(tab('Today'), 'Today', 'tab')
   await go(() => page.locator('.past a').first().click(), /^\w+day,? \d/, 'on')
   await go(() => page.goBack(), 'Today', 'back')

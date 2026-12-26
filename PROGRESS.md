@@ -13,6 +13,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **Log in page:** Register and Forgot password below, an eye to show the password, and an email check with "Did you mean" (`src/email.ts`).
 - **Several logs in one day:** the AI reads them all, writes one short summary and picks one doodle (`src/ai/prompt.ts`). The summary stays on the phone that made it (`Day.summary`), because the database has no place for it. It is shown only while it matches the words (`wordsOf`). Without a key the titles are joined instead.
 - **Calendar page**: the arrows stand before and after the month name. Share (icon only) and "Open selected date" are at the upper right. A month only ever shows its own days.
+- **A redraw waits until the finger is up** (`fingerUp` in `src/main.ts`), so a tap right after saving is not lost.
 - **Light is "only light"** (`src/ui/theme.ts`), because some phone browsers darken light pages by themselves. `e2e/forced-dark.spec.ts` checks it. The log in page keeps the last theme.
 - **Changing tabs** fades and rises gently, and the mark glides to the new tab. Opening a page, going back and changing months still slide.
 - **Tablet**: the side menu stands in the middle, and the top row ends where the cards end.
