@@ -639,13 +639,64 @@ test('several logs in one day become one summary and one doodle', async ({ page 
   await expect(day).toHaveCount(0)
 })
 
+test('each month shows only its own days, with its arrows beside the name', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 2, 5, 15))
+  for (const day of ['2027-01-31', '2027-02-01', '2027-02-28', '2027-03-01']) {
+    await page.goto(`/#/day/${day}`)
+    await page.getByRole('button', { name: 'Write about this day' }).click()
+    await page.getByRole('textbox').first().fill('I had lunch')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('.entry')).toHaveCount(1)
+  }
+  const days = () => page.locator('main a.day').evaluateAll((all) => all.map((a) => a.getAttribute('href')!.slice(6)).sort())
+  await page.goto('/#/month/2027-02')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('February 2027')
+  await expect.poll(days).toEqual(['2027-02-01', '2027-02-28'])
+  const x = async (role: 'link' | 'heading' | 'button', name: string) => (await page.getByRole(role, { name }).boundingBox())!
+  const [back, name, next, share, open] = [await x('link', 'Month before'), await x('heading', 'February 2027'), await x('link', 'Month after'), await x('button', 'Share month'), await x('button', 'Open selected date')]
+  expect(back.x + back.width).toBeLessThanOrEqual(name.x + 1)
+  expect(next.x).toBeGreaterThanOrEqual(name.x + name.width - 1)
+  expect(next.x - name.x - name.width).toBeLessThan(20)
+  expect(share.x).toBeLessThan(open.x)
+  expect(open.x + open.width).toBeGreaterThan(page.viewportSize()!.width - 40)
+  expect(open.y).toBeLessThan(80)
+  await noSidewaysScroll(page)
+  await shot(page, 'month-top')
+  // Quick taps never leave two months on the screen.
+  await page.getByRole('link', { name: 'Month after' }).click()
+  await expect.poll(days).toEqual(['2027-03-01'])
+  await expect(page.getByRole('link', { name: 'Month after' })).toHaveCount(0)
+  await expect(page.locator('.page')).toHaveCount(1)
+})
+
+test('the icon greets someone logged in after 12 hours away', async ({ page }) => {
+  await page.goto('/')
+  await write(page, 'Back soon')
+  const cover = page.getByRole('img', { name: 'Lifelog', exact: true })
+  const away = async (hours: number) => {
+    await page.addInitScript((h) => localStorage.setItem('lifelog-seen', String(Date.now() - h * 3600_000)), hours)
+    await page.reload()
+  }
+  await away(11)
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await expect(cover).toHaveCount(0)
+  await away(13)
+  await expect(cover).toBeVisible()
+  expect(await cover.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth > 0))).toBe(true)
+  const from = Date.now()
+  await shot(page, 'greet')
+  await expect(cover).toHaveCount(0)
+  expect(Date.now() - from).toBeLessThan(2600)
+  await expect(page.locator('.entry')).toHaveCount(1)
+})
+
 test('another day is opened by tapping it in a small calendar', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 9, 14, 15))
   await page.goto('/')
   await write(page, 'A story for today')
   await page.goto('/#/month')
-  await page.getByRole('button', { name: 'Open another day' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Open a day' })
+  await page.getByRole('button', { name: 'Open selected date' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Open selected date' })
   await expect(sheet.getByRole('heading', { name: 'October 2026' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Wednesday, 14 October 2026, has a story' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /15 October/ })).toBeDisabled()
@@ -657,6 +708,31 @@ test('another day is opened by tapping it in a small calendar', async ({ page })
   await sheet.getByRole('button', { name: /^Tuesday, 8 September/ }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/8 September 2026/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('find lists seven entries, more on request, and favorites from the top', async ({ page }) => {
+  await page.goto('/')
+  for (let i = 1; i <= 9; i++) {
+    await write(page, `Story number ${i}`)
+    await expect(page.locator('.entry')).toHaveCount(i)
+  }
+  await page.locator('.entry').last().getByRole('button', { name: 'Favorite' }).click()
+  await page.goto('/#/find')
+  const rows = page.locator('main .group > a')
+  await expect(rows).toHaveCount(7)
+  await expect(rows.first()).toContainText('Story number 9')
+  await noSidewaysScroll(page)
+  await shot(page, 'find')
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(rows).toHaveCount(9)
+  await expect(rows.nth(7)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
+  const box = (await page.getByRole('checkbox', { name: 'Favorites only' }).boundingBox())!
+  expect(box.y).toBeLessThan(90)
+  expect(box.x).toBeGreaterThan(280)
+  await page.getByRole('checkbox', { name: 'Favorites only' }).check()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('Story number 9')
 })
 
 test('the backup reminder is in Settings, not on Today', async ({ page }) => {

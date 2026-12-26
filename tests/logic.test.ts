@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { align } from '../src/align.js'
 import { dayKey, isDayKey, moveMonth } from '../src/dates.js'
-import { readDescription } from '../src/ai/prompt.js'
+import { readDescription, SCHEMA, SYSTEM } from '../src/ai/prompt.js'
 import { squeeze } from '../src/recorder.js'
 import { cleanScene } from '../src/scene/parts.js'
 import { doodleWords } from '../src/doodle/acts.js'
@@ -44,6 +44,14 @@ describe('reading an AI answer', () => {
     const { scene } = readDescription('{"title":"Hi","sky":"<script>","place":"moon","things":["dragon","cat","cat","dog","cup","book"],"mood":1}', plain)
     expect(scene).toEqual({ ...plain, things: ['cat', 'dog', 'cup'] })
   })
+  it('asks for the summary before the picture, and says what each choice draws', () => {
+    expect(Object.keys(SCHEMA.properties)).toEqual(['summary', 'title', 'sky', 'weather', 'place', 'things', 'mood'])
+    expect(SCHEMA.required).toEqual(Object.keys(SCHEMA.properties))
+    expect(SYSTEM).toContain('meal (eating)')
+    expect(SYSTEM).toContain('dumbbell (exercise)')
+    expect(SYSTEM).toContain('sea (at the sea)')
+  })
+
   it('keeps a short summary of the day, and works without one', () => {
     expect(readDescription('{"title":"Hi","summary":" I cooked.\\n Then I slept. "}', plain).summary).toBe('I cooked. Then I slept.')
     expect(readDescription('{"title":"Hi","summary":7}', plain).summary).toBe('')

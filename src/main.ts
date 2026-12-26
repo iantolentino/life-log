@@ -19,6 +19,7 @@ import { unfinishedRecording } from './recorder.js'
 import { isPlaying, onQuiet, stopPlaying } from './ui/entry.js'
 import { icon, still, toast } from './ui/kit.js'
 import { sayRefreshed } from './ui/refresh.js'
+import { greet, seen } from './ui/greet.js'
 import { mustSignIn, onSync, startSync } from './sync.js'
 import { signInView } from './ui/account.js'
 import { recordSheet } from './ui/record.js'
@@ -29,12 +30,14 @@ import { brokenView, dayView, findView, lostView, monthView, todayView, type Vie
 const title = h('h1', { tabindex: -1 })
 const back = h('a', { class: 'back-link', href: '#/' })
 const tools = h('div', { class: 'tools' })
+const before = h('span', { class: 'beside' })
+const after = h('span', { class: 'beside' })
 const main = h('main', {})
 const tab = (name: 'today' | 'month' | 'find' | 'settings', label: string, href: string) => ({ name, el: h('a', { href }, icon(name), h('span', {}, label)) })
 const tabs = [tab('today', 'Today', '#/'), tab('month', 'Calendar', '#/month'), tab('find', 'Find', '#/find'), tab('settings', 'Settings', '#/settings')]
 const talk = h('button', { class: 'talk', type: 'button', 'aria-label': 'Talk about today', onClick: () => recordSheet(() => location.hash.length > 2 && (location.hash = '#/')) }, icon('mic'))
 const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs[0].el, tabs[1].el, talk, tabs[2].el, tabs[3].el)
-const page = h('div', { class: 'page' }, back, h('div', { class: 'top' }, title, tools), main)
+const page = h('div', { class: 'page' }, back, h('div', { class: 'top' }, h('div', { class: 'name' }, before, title, after), tools), main)
 nav.hidden = true
 document.body.prepend(page, nav)
 
@@ -140,6 +143,8 @@ function draw(view: View, moved: boolean) {
     back.replaceChildren(icon('back'), view.back.label)
   }
   tools.replaceChildren(...(view.tools ?? []))
+  before.replaceChildren(view.around?.[0] ?? '')
+  after.replaceChildren(view.around?.[1] ?? '')
   for (const t of tabs) {
     if (t.name === view.tab) t.el.setAttribute('aria-current', 'page')
     else t.el.removeAttribute('aria-current')
@@ -179,16 +184,21 @@ onQuiet(() => {
 addEventListener('hashchange', () => void show(true))
 addEventListener('online', () => void processWaiting())
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return
+  if (document.visibilityState !== 'visible') return seen()
+  void greet()
   newDay()
   void processWaiting()
 })
 // Left open past midnight, the page moves on to the new day and month by itself.
-setInterval(newDay, 20_000)
+setInterval(() => {
+  newDay()
+  if (document.visibilityState === 'visible') seen()
+}, 20_000)
 
 async function start() {
   // If the diary cannot open, the first page says so in plain words.
   await loadLook().catch((error) => console.error('Design could not load', error))
+  await greet()
   await show(false)
   trail.push(here?.hash ?? '#/')
   sayRefreshed()

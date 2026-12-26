@@ -14,7 +14,7 @@ import { actionButton, icon } from './kit.js'
 import { shareMonth, shareWeek } from './share.js'
 import { look } from './theme.js'
 
-export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** On a tablet, the first part sits beside the rest. */ split?: number; /** The sign-in pages: no tabs, nothing else to open. */ door?: boolean }
+export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** What stands before and after the title. */ around?: [Node | null, Node | null]; /** On a tablet, the first part sits beside the rest. */ split?: number; /** The sign-in pages: no tabs, nothing else to open. */ door?: boolean }
 
 const thumb = async (day: string) => {
   const found = await getDay(day)
@@ -94,11 +94,14 @@ export async function monthView(month: string): Promise<View> {
   const arrow = (by: number, name: string, sign: 'back' | 'next') => h('a', { class: 'round button', href: `#/month/${moveMonth(month, by)}`, 'aria-label': name }, icon(sign))
   return {
     title: monthName(month), tab: 'month',
-    tools: [arrow(-1, 'Month before', 'back'), atEnd ? h('span', { class: 'round' }) : arrow(1, 'Month after', 'next')],
+    around: [arrow(-1, 'Month before', 'back'), atEnd ? null : arrow(1, 'Month after', 'next')],
+    tools: [
+      ...(days.length ? [h('button', { class: 'quiet round', type: 'button', 'aria-label': 'Share month', onClick: () => shareMonth(month) }, icon('share'))] : []),
+      h('button', { class: 'quiet', type: 'button', onClick: () => otherDaySheet(month) }, icon('month'), 'Open selected date'),
+    ],
     nodes: [
       days.length || showsAll ? calendar(kind, look().character, cells, first.getDay()) : h('div', { class: 'stage small' }, doodle(pickScene('', new Date()), month, { who: look().character, size: 'm', moving: true, alone: true })),
       h('p', { class: 'hint center' }, days.length ? `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story` : month === today.slice(0, 7) ? 'No entries yet this month. Your first doodle will show up here.' : 'No entries in this month.'),
-      h('div', { class: 'center' }, days.length > 0 && h('button', { class: 'pill cancel', type: 'button', onClick: () => shareMonth(month) }, icon('share'), 'Share month'), h('button', { class: 'quiet', type: 'button', onClick: () => otherDaySheet(month) }, icon('month'), 'Open another day')),
     ],
   }
 }
@@ -122,7 +125,7 @@ export async function dayView(day: string): Promise<View> {
   }
 }
 
-const PAGE = 30
+const PAGE = 7
 const search = { text: '', hearts: false, limit: PAGE }
 
 export async function findView(): Promise<View> {
@@ -139,7 +142,14 @@ export async function findView(): Promise<View> {
     if (mine !== round) return
     const nothing = search.text ? `Nothing found for “${search.text}”. Try one shorter word.` : search.hearts ? 'No favorites yet. Tap the heart on an entry to keep it here.' : 'Your entries will be listed here once you add one.'
     results.replaceChildren(rows.length ? h('div', { class: 'group' }, ...rows) : h('p', { class: 'lead' }, nothing),
-      ...(found.length > search.limit ? [h('button', { class: 'plain', type: 'button', onClick: () => ((search.limit += PAGE), void run()) }, 'Show more')] : []))
+      ...(found.length > search.limit ? [h('div', { class: 'center' }, h('button', { class: 'pill cancel', type: 'button', onClick: more }, 'Show more'))] : []))
+  }
+  const more = async () => {
+    const shown = search.limit
+    search.limit += PAGE
+    await run()
+    // The button moved down, so the keyboard goes on from the first new entry.
+    results.querySelectorAll<HTMLElement>('.group > a')[shown]?.focus({ preventScroll: true })
   }
   let wait: ReturnType<typeof setTimeout>
   const input = h('input', { type: 'search', value: search.text, 'aria-label': 'A word, a name or a feeling', placeholder: 'A word, a name or a feeling', autocapitalize: 'none', enterkeyhint: 'search' })
@@ -149,11 +159,12 @@ export async function findView(): Promise<View> {
     clearTimeout(wait)
     wait = setTimeout(run, 200)
   })
-  const hearts = h('input', { type: 'checkbox', class: 'switch', checked: search.hearts, onChange: () => ((search.hearts = hearts.checked), (search.limit = PAGE), void run()) })
+  const hearts = h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'Favorites only', checked: search.hearts, onChange: () => ((search.hearts = hearts.checked), (search.limit = PAGE), void run()) })
   await run()
   return {
     title: 'Find', tab: 'find',
-    nodes: [h('label', { class: 'search' }, icon('find'), input), h('div', { class: 'group' }, h('label', { class: 'item' }, h('span', {}, 'Favorites only'), hearts)), results],
+    tools: [h('label', { class: 'only' }, h('span', {}, 'Favorites'), hearts)],
+    nodes: [h('label', { class: 'search' }, icon('find'), input), results],
   }
 }
 

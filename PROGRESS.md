@@ -12,8 +12,12 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **Local copy for the user:** `LOCAL_DB=.local-db npx vite preview --port 4180`. `LOCAL_DB` keeps its accounts after a restart. The folder is not in git.
 - **Log in page:** Register and Forgot password below, an eye to show the password, and an email check with "Did you mean" (`src/email.ts`).
 - **Several logs in one day:** the AI reads them all, writes one short summary and picks one doodle (`src/ai/prompt.ts`). The summary stays on the phone that made it (`Day.summary`), because the database has no place for it. It is shown only while it matches the words (`wordsOf`). Without a key the titles are joined instead.
-- **Open another day** is a small calendar to tap. The backup reminder is in Settings.
+- **Calendar page**: the arrows stand before and after the month name. Share (icon only) and "Open selected date" are at the upper right. A month only ever shows its own days.
+- **After 12 hours away**, someone logged in sees the icon for 2 seconds (`src/ui/greet.ts`). Not on shorter breaks, not on the log in page.
+- **The AI sums up first**, then names the entry, then picks the doodle (`src/ai/prompt.ts`). It is told what each choice draws. The summary only shows on days with several logs. Not yet tried with a real key.
+- **Open selected date** is a small calendar to tap. The backup reminder is in Settings.
 - **Shared AI key** (approved by the user on 2026-12-26, with the new table `shared_keys` and `KEY_SECRET` in Vercel): one account shares a key and every account can use it through `api/ai.ts`. It is locked with `KEY_SECRET` (`server/keys.ts`) and never sent back. A user's own key is used first. If `KEY_SECRET` changes, shared keys must be added again. Design, theme and font are never shared.
+- **Find** lists 7 entries, then 7 more with each "Show more". The favorites switch is at the top right.
 - **Refresh the app** in Settings clears the saved app files and loads the live version (`src/ui/refresh.ts`). The diary, keys and login stay. It does nothing without internet.
 - **Sign-in first (0.4, 2026-12-26):** nothing opens before signing in (`mustSignIn` in `src/sync.ts`, checked in `src/main.ts`). A signed-in phone stays signed in and opens offline. Another email on the same phone always gets its own diary.
 - **Midnight:** the page moves to the new day, month and year by itself. New entries always use the phone's own date.

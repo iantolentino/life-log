@@ -146,7 +146,7 @@ export function otherDaySheet(month: string) {
   }
   const before = h('button', { class: 'round', type: 'button', 'aria-label': 'Month before', onClick: () => show(moveMonth(month, -1)) }, icon('back'))
   const after = h('button', { class: 'round', type: 'button', 'aria-label': 'Month after', onClick: () => show(moveMonth(month, 1)) }, icon('next'))
-  const sheet = openSheet('Open a day', () => [h('div', { class: 'heading' }, before, title, after),
+  const sheet = openSheet('Open selected date', () => [h('div', { class: 'heading' }, before, title, after),
     h('div', { class: 'days names', 'aria-hidden': 'true' }, ...['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => h('span', {}, x))), grid])
   void show(month)
 }
