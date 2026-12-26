@@ -46,7 +46,7 @@ export async function todayView(): Promise<View> {
       day ? h('a', { class: 'stage', href: `#/day/${today}`, 'aria-label': 'Open today' }, doodle(day.scene, today, { who, size: 'l', moving: true, label: true }))
         : h('div', { class: 'stage' }, doodle(pickScene('', new Date()), today, { who, size: 'l', moving: true, alone: true })),
       !entries.length && h('p', { class: 'lead' }, 'How was your day? Tap the microphone and talk. A doodle of your day appears here.'),
-      h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: () => writeSheet(today, () => {}) }, icon('pen'), 'Write instead')),
+      h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: () => writeSheet(dayKey(), () => {}) }, icon('pen'), 'Write instead')),
       ...entries.map(entryCard),
       backup,
       rows.length > 0 && h('section', { class: 'section' }, h('h2', {}, 'Earlier'), h('div', { class: 'group' }, ...rows)),

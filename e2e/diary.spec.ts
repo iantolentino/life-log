@@ -418,3 +418,33 @@ for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 
     await shot(page, `tab-${name}-write`)
   })
 }
+
+test('the day, month and year change by themselves at midnight', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 31, 23, 58) })
+  await page.goto('/')
+  await expect(page.locator('.date')).toHaveText('Thursday, 31 December 2026')
+  await write(page, 'Last day of the year')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await page.clock.fastForward('03:00')
+  await expect(page.locator('.date')).toHaveText('Friday, 1 January 2027')
+  await expect(page.locator('.entry')).toHaveCount(0)
+  await write(page, 'First day of the year')
+  await expect(page.locator('.entry .words')).toHaveText('First day of the year')
+  await page.goto('/#/day/2027-01-01')
+  await expect(page.locator('.entry .words')).toHaveText('First day of the year')
+  await page.goto('/#/day/2026-12-31')
+  await expect(page.locator('.entry .words')).toHaveText('Last day of the year')
+  await page.getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('January 2027')
+  await expect(page.getByText('1 day with a story')).toBeVisible()
+  await page.getByRole('link', { name: 'Month before' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('December 2026')
+})
+
+test('the calendar moves to the new month when it is left open', async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 0, 31, 23, 58) })
+  await page.goto('/#/month')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('January 2027')
+  await page.clock.fastForward('03:00')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('February 2027')
+})

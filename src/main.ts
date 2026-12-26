@@ -92,6 +92,10 @@ function refresh() {
   soon = setTimeout(() => void show(false), 30)
 }
 
+function newDay() {
+  if (shownDay !== dayKey()) refresh()
+}
+
 onChange(refresh)
 onQuiet(() => {
   if (late) {
@@ -103,9 +107,11 @@ addEventListener('hashchange', () => void show(true))
 addEventListener('online', () => void processWaiting())
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
-  if (shownDay !== dayKey()) refresh()
+  newDay()
   void processWaiting()
 })
+// Left open past midnight, the page moves on to the new day and month by itself.
+setInterval(newDay, 20_000)
 
 async function start() {
   // If the diary cannot open, the first page says so in plain words.
