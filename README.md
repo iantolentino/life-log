@@ -1,10 +1,11 @@
-# Kwento
+# Lifelog
 
-A private voice diary for one person. Talk about your day, and the app writes it down, names it, and makes a small moving doodle of it. It runs in the browser and is made to be added to an iPhone Home Screen.
+A private voice diary. Talk about your day, and the app writes it down, names it, and makes a small moving doodle of it. It runs in the browser and is made to be added to an iPhone Home Screen.
 
 ## How it works
 
-- Entries, recordings and keys are stored on the phone (IndexedDB). There is no account and no database.
+- Entries, recordings and keys are stored on the phone first (IndexedDB). Several accounts can share a phone, each with its own diary.
+- After signing in, the words, moods and doodles are also copied to a Postgres database. Recordings and keys are not.
 - Speech to text, titles and picture choices use your own free key from Groq or Google. NVIDIA can do titles and pictures only.
 - Pictures are drawn by code from a small set of pieces in `src/scene`. The AI only picks which pieces to use. Without a key, words in the entry choose them.
 - Backups are one file, saved from Settings.
@@ -20,15 +21,17 @@ npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Tests for saving, AI steps, backup and the NVIDIA relay |
+| `npm test` | Tests for saving, AI steps, backup, sign-in, keeping accounts apart, and copying |
 | `npm run e2e` | Uses the app in a phone-size browser with a fake microphone. First time: `npx playwright install chromium` |
 | `npm run build` | Checks types and builds into `dist` |
 
-No environment variables are needed. Keys are typed into Settings inside the app.
+AI keys are typed into Settings inside the app. The online copy needs the two variables in `.env.example`. Without them the app works and keeps everything on the phone. `npm run dev` uses a throwaway database, with the setup code in `server/local.ts`.
 
 ## Put it online
 
-Vercel runs the tests and the build on every deploy, and a failed test stops it. To go back to an older version, open the project's Deployments page on Vercel, choose the older one and press "Instant Rollback". Diary entries are on the phone, so a rollback does not touch them.
+Vercel runs the tests and the build on every deploy, and a failed test stops it. To go back to an older version, open the project's Deployments page on Vercel, choose the older one and press "Instant Rollback". A rollback does not touch diary entries. Do not go back to a version before 0.3: it cannot open a diary that 0.3 has updated, and the diary only opens again with a newer version.
+
+The live deploy also runs `server/migrate.ts`, which creates or updates the database tables. Vercel does not back up the diary itself: keep saving backup files from Settings.
 
 ## Where things are
 
@@ -40,5 +43,7 @@ Vercel runs the tests and the build on every deploy, and a failed test stops it.
 | `src/doodle/` | The doodles, the 16 calendars and the designs |
 | `src/scene/` | The words a doodle is made from, and how they are picked |
 | `src/ui/` | Screens |
+| `src/accounts.ts`, `src/sync.ts` | Accounts on the phone, and copying to the database |
+| `server/`, `api/account.ts`, `api/sync.ts` | Sign-in, database and its tables |
 | `api/nvidia.ts` | Passes requests to NVIDIA, which web pages may not call directly |
 | `docs/` | Research, plan, limits and design |

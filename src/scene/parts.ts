@@ -1,6 +1,7 @@
 // The small set of words every picture is made from. doodle/acts.ts turns them into a drawing. The AI only ever picks from these lists.
 export const SKIES = ['morning', 'day', 'sunset', 'night'] as const
-export const WEATHERS = ['clear', 'cloudy', 'rain', 'windy'] as const
+/** "clear" means nothing was said about the weather, so nothing is drawn for it. */
+export const WEATHERS = ['clear', 'sunny', 'cloudy', 'rain', 'windy'] as const
 export const PLACES = ['home', 'bedroom', 'kitchen', 'office', 'school', 'city', 'road', 'sea', 'hills', 'market', 'cafe', 'clinic'] as const
 export const THINGS = [
   'person', 'friends', 'cat', 'dog', 'bird', 'cup', 'meal', 'cake', 'book', 'laptop', 'phone', 'plant', 'flowers',

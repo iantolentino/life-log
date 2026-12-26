@@ -4,6 +4,7 @@ import { dayKey, isDayKey, moveMonth } from '../src/dates.js'
 import { readDescription } from '../src/ai/prompt.js'
 import { squeeze } from '../src/recorder.js'
 import { cleanScene } from '../src/scene/parts.js'
+import { doodleWords } from '../src/doodle/acts.js'
 import { pickScene, pickTitle } from '../src/scene/pick.js'
 
 const evening = new Date(2026, 11, 25, 21, 0)
@@ -14,6 +15,12 @@ describe('choosing a picture without AI', () => {
     const scene = pickScene('Umuulan kanina pero masaya, nag coffee kami ng barkada sa cafe', evening)
     expect(scene).toMatchObject({ weather: 'rain', place: 'cafe', mood: 'happy' })
     expect(scene.things).toEqual(['umbrella', 'cup', 'friends'])
+  })
+  it('draws the sun when the day was sunny, and work when it was productive', () => {
+    const scene = pickScene('Sunny Productive day', evening)
+    expect(scene).toMatchObject({ weather: 'sunny', place: 'office', mood: 'proud' })
+    expect(doodleWords(scene)).toBe('Doodle: working. Sunny. Mood: proud.')
+    expect(pickScene('Went out last Sunday', evening).weather).toBe('clear')
   })
   it('matches whole words only', () => {
     expect(pickScene('The education category was carefully catalogued', evening).things).toEqual([])

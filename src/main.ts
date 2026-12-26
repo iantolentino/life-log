@@ -18,6 +18,7 @@ import { saveRecording } from './entries.js'
 import { unfinishedRecording } from './recorder.js'
 import { isPlaying, onQuiet, stopPlaying } from './ui/entry.js'
 import { icon, toast } from './ui/kit.js'
+import { startSync } from './sync.js'
 import { recordSheet } from './ui/record.js'
 import { settingsView } from './ui/settings.js'
 import { loadLook } from './ui/theme.js'
@@ -60,8 +61,10 @@ async function show(moved: boolean) {
   shownDay = dayKey()
   const y = scrollY
   title.textContent = view.title
-  document.title = `${view.title} | Kwento`
-  main.replaceChildren(...view.nodes.filter((n): n is Node => Boolean(n)))
+  document.title = `${view.title} | Lifelog`
+  const parts = (from: number, to?: number) => view.nodes.slice(from, to).filter((n): n is Node => Boolean(n))
+  main.className = view.split ? 'split' : ''
+  main.replaceChildren(...(view.split ? [h('div', { class: 'side' }, ...parts(0, view.split)), h('div', { class: 'rest' }, ...parts(view.split))] : parts(0)))
   back.hidden = !view.back
   if (view.back) {
     back.href = view.back.href
@@ -118,6 +121,7 @@ async function start() {
     console.error('Recovery failed', error)
   }
   await processWaiting()
+  void startSync()
   // Asks the phone not to clear the diary when space runs low. Settings shows the answer.
   await navigator.storage?.persist?.()
 }

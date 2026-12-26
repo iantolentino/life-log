@@ -24,6 +24,8 @@ async function fakeGroq(page: Page) {
 
 const problems: string[] = []
 test.beforeEach(async ({ page }) => {
+  // Each test counts as its own visitor, so the limit on sign-in tries is not shared.
+  await page.setExtraHTTPHeaders({ 'x-real-ip': crypto.randomUUID() })
   problems.length = 0
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (m) => m.type() === 'error' && /Content Security|Trusted/i.test(m.text()) && problems.push(m.text()))
@@ -80,11 +82,11 @@ test('talk, see the words and picture, play it, find it, delete it', async ({ pa
   await shot(page, 'month')
 
   await page.getByRole('link', { name: 'Find' }).click()
-  await page.getByLabel('A word, a name or a place').fill('KAPE')
+  await page.getByLabel('A word, a name or a feeling').fill('KAPE')
   await expect(page.getByText(picture.title)).toBeVisible()
-  await page.getByLabel('A word, a name or a place').fill('elephant')
+  await page.getByLabel('A word, a name or a feeling').fill('elephant')
   await expect(page.getByText('Nothing found for “elephant”')).toBeVisible()
-  await page.getByLabel('A word, a name or a place').fill('')
+  await page.getByLabel('A word, a name or a feeling').fill('')
   await page.getByRole('checkbox', { name: 'Favorites only' }).check()
   await page.getByText(picture.title).click()
 
@@ -154,7 +156,7 @@ test('write, edit, and pick a different picture', async ({ page }) => {
   const saving = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save as photo' }).click()
   const file = await saving
-  expect(file.suggestedFilename()).toMatch(/^kwento-.*\.png$/)
+  expect(file.suggestedFilename()).toMatch(/^lifelog-.*\.png$/)
   if (SHOTS) await file.saveAs(`${SHOTS}/saved-picture.png`)
 })
 
@@ -261,10 +263,158 @@ test('a chosen design stays after closing the app, and parts can be mixed', asyn
 
 test('settings pages fit the phone and lead back', async ({ page }) => {
   await page.goto('/')
-  for (const sub of ['design', 'drawing', 'calendar', 'colors', 'keys', 'groqKey', 'googleKey', 'nvidiaKey', 'language', 'backup', 'saved', 'privacy']) {
+  for (const sub of ['accounts', 'online', 'create', 'signin', 'reset', 'design', 'drawing', 'calendar', 'colors', 'keys', 'groqKey', 'googleKey', 'nvidiaKey', 'language', 'backup', 'saved', 'privacy']) {
     await page.goto(`/#/settings/${sub}`)
     await expect(page.locator('.back-link')).toBeVisible()
     await noSidewaysScroll(page)
     await shot(page, `set-${sub}`)
   }
 })
+
+test('weather, mood and emotions can be picked while writing, or skipped', async ({ page }) => {
+  await page.goto('/')
+  await write(page, 'Sunny Productive day')
+  await expect(page.getByRole('img', { name: 'Doodle: working. Sunny. Mood: proud.' })).toBeVisible()
+  await expect(page.locator('.tags')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit' }).click()
+  for (const name of ['Windy', 'Tired', 'Grateful', 'Nervous']) await page.getByRole('dialog').getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Nervous' }).click()
+  await shot(page, 'feel')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('.tags')).toHaveText('WindyTiredGrateful')
+  await expect(page.getByRole('img', { name: 'Doodle: working. Windy. Mood: tired.' })).toBeVisible()
+  await page.getByRole('link', { name: 'Find' }).click()
+  await page.getByRole('searchbox').fill('grateful')
+  await expect(page.getByText('Sunny Productive day').first()).toBeVisible()
+  await expect(page).toHaveTitle('Find | Lifelog')
+})
+
+test('a new account has its own empty diary, and the first one stays as it was', async ({ page }) => {
+  await page.goto('/')
+  await write(page, 'Only in my own diary')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await page.goto('/#/settings/accounts')
+  await page.getByRole('button', { name: 'Add account' }).click()
+  await page.getByLabel('Name').fill('Partner')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByText('How was your day?')).toBeVisible()
+  await write(page, 'Only in the second diary')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await page.goto('/#/settings/accounts')
+  await shot(page, 'accounts')
+  await page.getByRole('radio', { name: 'My diary' }).click()
+  await expect(page.locator('.entry .words')).toHaveText('Only in my own diary')
+  await page.goto('/#/settings/accounts')
+  await page.getByRole('radio', { name: 'Partner' }).click()
+  await expect(page.locator('.entry .words')).toHaveText('Only in the second diary')
+  // Deleting the second account takes it off the list and leaves the first alone.
+  await page.goto('/#/settings')
+  await page.getByRole('button', { name: 'Delete everything' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete everything' }).click()
+  await expect(page.locator('.entry .words')).toHaveText('Only in my own diary')
+  await page.goto('/#/settings/accounts')
+  await expect(page.getByRole('radio')).toHaveCount(1)
+})
+
+test('words are copied online, reach a second phone, and keep up after losing the internet', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  const email = `${crypto.randomUUID()}@example.com`
+  const upToDate = async (p: Page) => {
+    await p.goto('/#/settings/online')
+    await expect(p.getByText('All your words are copied.')).toBeVisible({ timeout: 10_000 })
+  }
+  await page.goto('/')
+  await write(page, 'Written before signing in')
+  await record(page, 1000)
+  await page.getByRole('button', { name: 'Stop and save' }).click()
+  await expect(page.locator('.entry')).toHaveCount(2)
+  await page.goto('/#/settings/create')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('New password').fill('first password')
+  await page.getByLabel('Setup code').fill('wrong code')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('That setup code is not right.')).toBeVisible({ timeout: 15_000 })
+  await page.getByLabel('Setup code').fill('test-code-only-here')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await upToDate(page)
+  await shot(page, 'online')
+
+  const phone2 = await (await browser.newContext({ viewport: { width: 375, height: 760 }, extraHTTPHeaders: { 'x-real-ip': crypto.randomUUID() } })).newPage()
+  await phone2.goto('/#/settings/signin')
+  await phone2.getByLabel('Email').fill(email)
+  await phone2.getByLabel('Password').fill('first password')
+  await phone2.getByRole('button', { name: 'Sign in' }).click()
+  await upToDate(phone2)
+  await phone2.goto('/#/')
+  await expect(phone2.locator('.entry')).toHaveCount(2)
+  await expect(phone2.locator('main svg.doodle').first()).toBeVisible()
+  await phone2.getByRole('button', { name: 'Play' }).click()
+  await expect(phone2.getByText('Only the words are copied.')).toBeVisible()
+
+  // The second phone edits and deletes without internet. It catches up by itself.
+  await phone2.context().setOffline(true)
+  const written = phone2.locator('.entry').filter({ hasText: 'Written before' })
+  await written.getByRole('button', { name: 'Edit' }).click()
+  await phone2.getByLabel('Words').fill('Changed on the second phone')
+  await phone2.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(phone2.getByText('Changed on the second phone').first()).toBeVisible()
+  await phone2.goto('/#/settings/online')
+  await expect(phone2.getByText('You are offline. Copying starts again by itself.')).toBeVisible()
+  await phone2.context().setOffline(false)
+  await expect(phone2.getByText('All your words are copied.')).toBeVisible({ timeout: 10_000 })
+
+  await page.goto('/#/')
+  await page.reload()
+  await expect(page.getByText('Changed on the second phone').first()).toBeVisible()
+  // The recording made here is still here and plays.
+  await page.locator('.entry').filter({ hasText: 'Recording at' }).getByRole('button', { name: 'Play' }).click()
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await page.locator('.entry').filter({ hasText: 'Changed on' }).getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete entry' }).click()
+  await upToDate(page)
+  await phone2.goto('/#/')
+  await phone2.reload()
+  await expect(phone2.locator('.entry')).toHaveCount(1)
+
+  // A new password signs the other phone out, and nothing on it is lost.
+  await page.goto('/#/settings/password')
+  await page.getByLabel('Current password').fill('first password')
+  await page.getByLabel('New password').fill('second password')
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText('Password changed.')).toBeVisible()
+  await upToDate(page)
+  await phone2.goto('/#/settings/online')
+  await phone2.getByRole('button', { name: 'Copy now' }).click()
+  await expect(phone2.getByRole('link', { name: 'Sign in again' })).toBeVisible()
+  await phone2.goto('/#/')
+  await expect(phone2.locator('.entry')).toHaveCount(1)
+  await phone2.context().close()
+
+  // The online copy can be erased while the phone keeps its diary.
+  await page.goto('/#/settings/online')
+  await page.getByRole('button', { name: 'Delete the online copy' }).click()
+  await page.getByRole('button', { name: 'Delete copy' }).click()
+  await expect(page.getByText('The online copy is deleted.')).toBeVisible()
+  await page.goto('/#/')
+  await expect(page.locator('.entry')).toHaveCount(1)
+})
+
+for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 820]] as const) {
+  test(`fits a tablet held ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await fillMonth(page, Array.from({ length: 31 }, (_, i) => i + 1))
+    await write(page, 'Sunny day with friends at the beach')
+    await expect(page.locator('.entry')).toHaveCount(1)
+    const [side, rest] = await Promise.all([page.locator('.side').boundingBox(), page.locator('.rest').boundingBox()])
+    expect(rest!.x).toBeGreaterThan(side!.x + side!.width)
+    for (const [where, file] of [['', 'today'], ['month/2026-10', 'month'], ['day/2026-10-05', 'day'], ['settings', 'settings'], ['settings/design', 'design'], ['find', 'find']]) {
+      await page.goto(`/#/${where}`)
+      await page.waitForTimeout(250)
+      await noSidewaysScroll(page)
+      await shot(page, `tab-${name}-${file}`)
+    }
+    await page.goto('/#/')
+    await page.getByRole('button', { name: 'Write instead' }).click()
+    await shot(page, `tab-${name}-write`)
+  })
+}

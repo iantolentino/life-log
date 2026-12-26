@@ -3,6 +3,7 @@ import { daysBetween, entriesBetween, entriesOn, findEntries, getDay, getSetting
 import { h } from '../dom.js'
 import { calendar, type Cell } from '../doodle/calendars.js'
 import { doodle, doodleToPng } from '../doodle/draw.js'
+import { feelWords } from '../scene/feel.js'
 import { pickScene } from '../scene/pick.js'
 import { giveFile } from '../backup.js'
 import { otherDaySheet, pictureSheet, writeSheet } from './edit.js'
@@ -10,7 +11,7 @@ import { entryCard, entryRow } from './entry.js'
 import { actionButton, icon } from './kit.js'
 import { look } from './theme.js'
 
-export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[] }
+export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** On a tablet, the first part sits beside the rest. */ split?: number }
 
 const thumb = async (day: string) => {
   const found = await getDay(day)
@@ -21,7 +22,7 @@ const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent)
 const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 const installHint = () => h('aside', { class: 'note' },
-  h('strong', {}, 'Add Kwento to your Home Screen first'),
+  h('strong', {}, 'Add Lifelog to your Home Screen first'),
   h('p', {}, 'Tap the Share button, then “Add to Home Screen”, and open it from there. Your iPhone keeps a separate diary for Safari, so entries made here will not show up in the app.'))
 
 async function backupHint() {
@@ -29,7 +30,7 @@ async function backupHint() {
   const days = lastBackupAt ? (Date.now() - Date.parse(lastBackupAt)) / 86_400_000 : Infinity
   if (days < 14 || (await countEntries()) < 5) return null
   return h('aside', { class: 'note' }, h('strong', {}, lastBackupAt ? 'Time for a new backup' : 'Your diary has no backup yet'),
-    h('p', {}, 'It lives only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'), h('a', { href: '#/settings/backup' }, 'Back up in Settings'))
+    h('p', {}, 'Your recordings live only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'), h('a', { href: '#/settings/backup' }, 'Back up in Settings'))
 }
 
 export async function todayView(): Promise<View> {
@@ -38,7 +39,7 @@ export async function todayView(): Promise<View> {
   const rows = await Promise.all(recent.map(async (e) => entryRow(e, await thumb(e.day))))
   const who = look().character
   return {
-    title: 'Today', tab: 'today',
+    title: 'Today', tab: 'today', split: 5,
     nodes: [
       h('p', { class: 'date' }, longDay(today)),
       onIphone && !installed && installHint(),
@@ -85,12 +86,12 @@ export async function dayView(day: string): Promise<View> {
   const [found, entries] = await Promise.all([getDay(day), entriesOn(day)])
   const who = look().character
   return {
-    title: longDay(day), tab: 'month', back: { href: `#/month/${day.slice(0, 7)}`, label: monthName(day) },
+    title: longDay(day), tab: 'month', back: { href: `#/month/${day.slice(0, 7)}`, label: monthName(day) }, split: 2,
     nodes: [
       found ? h('div', { class: 'stage' }, doodle(found.scene, day, { who, size: 'l', moving: true, label: true })) : null,
       found ? h('div', { class: 'center' },
         h('button', { class: 'quiet', type: 'button', onClick: () => pictureSheet(day) }, icon('picture'), 'Change doodle'),
-        actionButton('Save as photo', 'Making it…', async () => void (await giveFile(await doodleToPng(found.scene, day, who), `kwento-${day}.png`)), 'quiet')) : null,
+        actionButton('Save as photo', 'Making it…', async () => void (await giveFile(await doodleToPng(found.scene, day, who), `lifelog-${day}.png`)), 'quiet')) : null,
       ...entries.map(entryCard),
       !entries.length && h('p', { class: 'lead' }, 'Nothing saved for this day yet.'),
       h('div', { class: 'center' }, h('button', { class: entries.length ? 'quiet' : 'main', type: 'button', onClick: () => writeSheet(day, () => {}) }, icon('pen'), entries.length ? 'Write more' : 'Write about this day')),
@@ -108,7 +109,7 @@ export async function findView(): Promise<View> {
     const mine = ++round
     const words = search.text.toLowerCase().split(/\s+/).filter(Boolean)
     const found = await findEntries((e) => {
-      const all = `${e.title} ${e.text}`.toLowerCase()
+      const all = `${e.title} ${e.text} ${feelWords(e.feel).join(' ')}`.toLowerCase()
       return (!search.hearts || e.favorite) && words.every((w) => all.includes(w))
     }, search.limit + 1)
     const rows = await Promise.all(found.slice(0, search.limit).map(async (e) => entryRow(e, await thumb(e.day))))
@@ -118,7 +119,7 @@ export async function findView(): Promise<View> {
       ...(found.length > search.limit ? [h('button', { class: 'plain', type: 'button', onClick: () => ((search.limit += PAGE), void run()) }, 'Show more')] : []))
   }
   let wait: ReturnType<typeof setTimeout>
-  const input = h('input', { type: 'search', value: search.text, 'aria-label': 'A word, a name or a place', placeholder: 'A word, a name or a place', autocapitalize: 'none', enterkeyhint: 'search' })
+  const input = h('input', { type: 'search', value: search.text, 'aria-label': 'A word, a name or a feeling', placeholder: 'A word, a name or a feeling', autocapitalize: 'none', enterkeyhint: 'search' })
   input.addEventListener('input', () => {
     search.text = input.value.trim()
     search.limit = PAGE

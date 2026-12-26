@@ -4,11 +4,13 @@ import { getDay, letAppChooseScene, moveEntry, patchEntry, saveScene } from '../
 import { h } from '../dom.js'
 import { saveWriting } from '../entries.js'
 import { ACT_NAMES, act, actOf, sceneFor } from '../doodle/acts.js'
-import { doodle, moodFace } from '../doodle/draw.js'
-import { MOODS } from '../scene/parts.js'
+import { doodle, moodFace, weatherPicture } from '../doodle/draw.js'
+import { MOODS, type Scene } from '../scene/parts.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
 import { whenOf } from '../ai/process.js'
+import { feelWords, nice, withFeel } from '../scene/feel.js'
 import type { Entry } from '../types.js'
+import { feelPicker } from './feel.js'
 import { actionButton, confirmSheet, openSheet, toast } from './kit.js'
 import { look } from './theme.js'
 
@@ -21,15 +23,16 @@ const askToLeave = (changed: () => boolean, close: () => void) => () => {
 const field = (label: string, input: HTMLElement, hint?: string) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint))
 
 export function writeSheet(day: string, onSaved: () => void) {
-  const words = h('textarea', { rows: 9, maxlength: 20000 })
+  const words = h('textarea', { rows: 5, maxlength: 20000 })
+  const feel = feelPicker()
   const error = h('p', { class: 'error', role: 'alert' })
-  const sheet = openSheet(day === dayKey() ? 'Write about today' : shortDay(day), () => [field('What happened?', words), error], {
-    canClose: askToLeave(() => words.value.trim() !== '', () => sheet.close()),
+  const sheet = openSheet(day === dayKey() ? 'Write about today' : shortDay(day), () => [field('What happened?', words), error, feel.el], {
+    canClose: askToLeave(() => words.value.trim() !== '' || feel.value() !== undefined, () => sheet.close()),
     action: (me) => actionButton('Save', 'Saving…', async () => {
       const text = words.value.trim()
       error.textContent = text ? '' : 'Write a few words first.'
       if (!text) return words.focus()
-      await saveWriting(text, day)
+      await saveWriting(text, day, feel.value())
       me.close()
       toast('Saved on this phone.')
       onSaved()
@@ -40,11 +43,13 @@ export function writeSheet(day: string, onSaved: () => void) {
 
 export function editSheet(entry: Entry) {
   const title = h('input', { type: 'text', value: entry.title, maxlength: 80 })
-  const words = h('textarea', { rows: 9, maxlength: 100000, value: entry.text })
+  const words = h('textarea', { rows: 6, maxlength: 100000, value: entry.text })
+  const feel = feelPicker(entry.feel)
+  const felt = () => feelWords(feel.value()).join() !== feelWords(entry.feel).join()
   const day = h('input', { type: 'date', value: entry.day, max: dayKey() })
   const error = h('p', { class: 'error', role: 'alert' })
-  const changed = () => title.value !== entry.title || words.value !== entry.text || day.value !== entry.day
-  const sheet = openSheet('Edit entry', () => [field('Title', title), field('Words', words), field('Day', day), error], {
+  const changed = () => title.value !== entry.title || words.value !== entry.text || day.value !== entry.day || felt()
+  const sheet = openSheet('Edit entry', () => [field('Title', title), field('Words', words), field('Day', day), error, feel.el], {
     canClose: askToLeave(changed, () => sheet.close()),
     action: (me) => actionButton('Save', 'Saving…', async () => {
       error.textContent = !isDayKey(day.value) || day.value > dayKey() ? 'Pick today or an earlier day.' : ''
@@ -57,12 +62,16 @@ export function editSheet(entry: Entry) {
         title: newTitle ? named || pickTitle(text) : now.title,
         titleByYou: newTitle ? named !== '' : now.titleByYou,
         ...(newWords && { text, textByYou: true, todo: text ? 'describe' : null, problem: null }),
+        ...(felt() && { feel: feel.value(), ...(text && { todo: 'describe', problem: null }) }),
       }))
+      // Shown right away on a doodle the user chose, and on a recording that is not written down yet.
+      const now = await getDay(entry.day)
+      if (felt() && now && (!text || now.chosen)) await saveScene({ ...now, scene: withFeel(now.scene, [feel.value()]) })
       if (day.value !== entry.day) {
         await moveEntry(entry.id, day.value, { day: day.value, scene: pickScene(text, whenOf({ ...entry, day: day.value })), chosen: false })
         if (!text) await patchEntry(entry.id, () => ({ todo: entry.todo, problem: entry.problem }))
       }
-      if (newWords || day.value !== entry.day) void processEntry(entry.id)
+      if (newWords || felt() || day.value !== entry.day) void processEntry(entry.id)
       me.close()
       toast('Changes saved.')
       if (day.value !== entry.day) location.hash = `#/day/${day.value}`
@@ -70,15 +79,17 @@ export function editSheet(entry: Entry) {
   })
 }
 
-const nice = (value: string) => value.replace(/^./, (c) => c.toUpperCase())
-
 export async function pictureSheet(day: string) {
   const current = await getDay(day)
   if (!current) return
   const who = look().character
   let doing = actOf(current.scene)
   let mood = current.scene.mood
-  const scene = () => (doing === actOf(current.scene) ? { ...current.scene, mood } : sceneFor(doing, mood, current.scene))
+  let weather: Scene['weather'] | null = null
+  const scene = (): Scene => {
+    const base = doing === actOf(current.scene) ? { ...current.scene, mood } : sceneFor(doing, mood, current.scene)
+    return weather && doing !== 'rain' ? { ...base, weather } : base
+  }
   const stage = h('div', { class: 'stage small' })
   const show = () => stage.replaceChildren(doodle(scene(), day, { who, size: 'm', moving: true }))
   show()
@@ -89,6 +100,8 @@ export async function pictureSheet(day: string) {
     stage,
     h('section', { class: 'section' }, h('h2', {}, 'How it felt'), h('div', { class: 'designs four', role: 'radiogroup', 'aria-label': 'How it felt' },
       ...MOODS.map((m) => pick('mood', nice(m), m === mood, moodFace(m, who), () => (mood = m))))),
+    h('section', { class: 'section' }, h('h2', {}, 'Weather'), h('div', { class: 'designs four', role: 'radiogroup', 'aria-label': 'Weather' },
+      ...(['clear', 'sunny', 'cloudy', 'windy'] as const).map((w) => pick('weather', w === 'clear' ? 'None' : nice(w), w === current.scene.weather, weatherPicture(w), () => (weather = w))))),
     h('section', { class: 'section' }, h('h2', {}, 'What you did'), h('div', { class: 'designs three', role: 'radiogroup', 'aria-label': 'What you did' },
       ...ACT_NAMES.map((name) => pick('act', act(name).name, name === doing, doodle(sceneFor(name, 'calm', current.scene), name, { who }), () => (doing = name))))),
     actionButton('Let the app choose', 'Choosing…', async () => {

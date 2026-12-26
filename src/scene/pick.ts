@@ -10,7 +10,7 @@ const PLACE: Hints<Scene['place']> = {
   market: 'market|palengke|grocery|groceries|mall|shopping|namili|bumili|tindahan',
   cafe: 'cafe|coffee shop|kapehan|starbucks|milk tea|restaurant|date night',
   school: 'school|eskwela|class|klase|exam|teacher|guro|homework|thesis|study|studying|nag-aral',
-  office: 'office|opisina|work|trabaho|meeting|boss|client|deadline|project|shift|coding|code',
+  office: 'office|opisina|work|trabaho|meeting|boss|client|deadline|project|shift|coding|code|productive|busy|tasks|masipag',
   road: 'drive|drove|road trip|trip|biyahe|commute|bus|jeep|jeepney|traffic|travel|byahe',
   kitchen: 'cook|cooked|cooking|luto|nagluto|bake|baked|kitchen|kusina',
   bedroom: 'sleep|slept|tulog|natulog|bed|nap|dream|panaginip|insomnia|puyat',
@@ -41,12 +41,13 @@ const MOOD: Hints<Scene['mood']> = {
   tired: 'tired|pagod|exhausted|sleepy|antok|puyat|drained',
   excited: 'excited|cannot wait|can\'t wait|sabik|amazing|party|concert',
   loved: 'love|mahal|girlfriend|boyfriend|asawa|jowa|hug|yakap|date night|anniversary',
-  proud: 'proud|passed|pumasa|finished|natapos|promoted|won|nanalo|achieved|grateful|thankful|salamat',
+  proud: 'proud|passed|pumasa|finished|natapos|promoted|won|nanalo|achieved|grateful|thankful|salamat|productive|masipag',
   happy: 'happy|masaya|fun|laugh|laughed|tawa|enjoy|enjoyed|great|good day',
 }
 
 const WEATHER: Hints<Scene['weather']> = {
   rain: 'rain|rainy|raining|ulan|umulan|umuulan|bagyo|typhoon|storm|baha',
+  sunny: 'sunny|sun|sunshine|sunlight|maaraw|tirik ang araw|hot day',
   windy: 'wind|windy|hangin|mahangin',
   cloudy: 'cloudy|maulap|gloomy',
 }

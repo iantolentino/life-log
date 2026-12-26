@@ -38,7 +38,7 @@ Open the app from the iPhone Home Screen, tap once, talk for a minute or two, an
 | Job | Suggestion | Why |
 |---|---|---|
 | App | Next.js on Vercel | Fits Vercel, one project for screens and server code |
-| Sign-in, database, audio files | Supabase | One service for all three, with a free plan |
+| Sign-in, database, audio files | Neon Postgres for words only (2026-12-26) | Free plan through Vercel. Audio stays on the phone |
 | Speech to text | ElevenLabs Scribe v2 | Supports Filipino and gives the time of each word |
 | Title and scene | A small AI text model | Short text job. Pick the model and check its price at phase 1 |
 | Picture | User's choice, below | |

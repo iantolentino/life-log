@@ -3,6 +3,7 @@ import { addEntry } from './db.js'
 import { clock, dayKey } from './dates.js'
 import type { Recording } from './recorder.js'
 import { pickScene, pickTitle } from './scene/pick.js'
+import { withFeel, type Feel } from './scene/feel.js'
 import type { Entry } from './types.js'
 
 const blank = (when: Date, kind: Entry['kind']): Entry => ({
@@ -24,10 +25,11 @@ export async function saveRecording(recording: Recording) {
   return entry
 }
 
-export async function saveWriting(text: string, day: string) {
+export async function saveWriting(text: string, day: string, feel?: Feel) {
   const now = new Date()
-  const entry: Entry = { ...blank(now, 'typed'), day, text, textByYou: true, title: pickTitle(text), todo: 'describe' }
-  await addEntry(entry, null, place(day, text, now))
+  const entry: Entry = { ...blank(now, 'typed'), day, text, textByYou: true, title: pickTitle(text), todo: 'describe', ...(feel && { feel }) }
+  const first = place(day, text, now)
+  await addEntry(entry, null, { ...first, scene: withFeel(first.scene, [feel]) })
   void processEntry(entry.id)
   return entry
 }

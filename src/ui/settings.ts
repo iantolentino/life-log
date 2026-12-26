@@ -1,3 +1,4 @@
+import { account, accounts, forgetAccount } from '../accounts.js'
 import { processWaiting } from '../ai/process.js'
 import { AiError, checkKey } from '../ai/providers.js'
 import { BackupError, giveFile, makeBackup, makeText, openBackup } from '../backup.js'
@@ -9,7 +10,9 @@ import { calendar, type Cell } from '../doodle/calendars.js'
 import { doodle } from '../doodle/draw.js'
 import { CALENDARS, CHARACTERS, DESIGNS, PALETTES, designOf, type Calendar, type Character, type Colors } from '../doodle/look.js'
 import { MOODS, type Scene } from '../scene/parts.js'
+import { signOut, syncStatus } from '../sync.js'
 import type { Settings } from '../types.js'
+import { accountsView, onlineView, passwordView, signInView } from './account.js'
 import { actionButton, confirmSheet, group, icon, openSheet, rowLink, toast } from './kit.js'
 import { changeLook, loadLook, look, paint } from './theme.js'
 import { lostView, type View } from './views.js'
@@ -37,11 +40,19 @@ const SAMPLE: Cell[] = Array.from({ length: 20 }, (_, i) => ({
 const CUP = sceneFor('coffee', 'happy', EMPTY)
 
 async function main(): Promise<View> {
-  const [settings, count] = await Promise.all([getSettings(), countEntries()])
+  const [settings, count, copy] = await Promise.all([getSettings(), countEntries(), syncStatus()])
   const ready = SERVICES.filter((x) => settings[x.name])
   const wipe = async () => {
-    if (!(await confirmSheet('Delete your whole diary?', `${entries(count)}, every recording and your keys will be gone from this phone. Only a backup can bring them back.`, 'Delete everything'))) return
+    const after = copy.on ? 'The online copy of your words stays. To erase that too, go to Online copy first.' : 'Only a backup can bring them back.'
+    if (!(await confirmSheet(`Delete everything in ${account().name}?`, `${entries(count)}, every recording and your keys will be gone from this phone. ${after}`, 'Delete everything'))) return
+    if (copy.on) await signOut()
     await deleteEverything()
+    const extra = account().id !== ''
+    forgetAccount()
+    if (extra) {
+      location.hash = '#/'
+      return location.reload()
+    }
     await loadLook()
     toast('Everything is deleted from this phone.')
     location.hash = '#/'
@@ -55,6 +66,8 @@ async function main(): Promise<View> {
         rowLink('AI key', ready.length ? ready.map((x) => x.label).join(', ') : 'Not added yet', '#/settings/keys'),
         rowLink('Language you speak', LANGUAGES[settings.language], '#/settings/language')),
       group('Your diary',
+        rowLink('Accounts', accounts().length > 1 ? account().name : 'Just one', '#/settings/accounts'),
+        rowLink('Online copy', copy.short, '#/settings/online'),
         rowLink('Backup', settings.lastBackupAt ? shortDay(dayKey(new Date(settings.lastBackupAt))) : 'None yet', '#/settings/backup'),
         rowLink('Saved on this phone', entries(count), '#/settings/saved'),
         rowLink('Privacy', '', '#/settings/privacy')),
@@ -219,7 +232,7 @@ async function backupView(settings: Settings): Promise<View> {
     openSheet('Your backup is ready', (sheet) => [
       h('p', {}, `${entries(count)}, ${megabytes(blob.size)}. Choose “Save to Files” and keep it somewhere safe, such as iCloud Drive. Anyone with the file can read it.`),
       actionButton('Save the file', 'Saving…', async () => {
-        if (!(await giveFile(blob, `kwento-${dayKey()}.kwento`))) return
+        if (!(await giveFile(blob, `lifelog-${dayKey()}.lifelog`))) return
         await saveSettings({ lastBackupAt: new Date().toISOString() })
         last.textContent = `Last backup: ${longDay(dayKey())}`
         sheet.close()
@@ -229,9 +242,9 @@ async function backupView(settings: Settings): Promise<View> {
   return {
     title: 'Backup', tab: 'settings', back: HOME,
     nodes: [
-      h('p', {}, 'Your diary lives only on this phone. A backup holds every entry, recording and doodle, but not your keys or design.'), saveCopy, last,
+      h('p', {}, 'Recordings live only on this phone. A backup holds every entry, recording and doodle, but not your keys or design.'), saveCopy, last,
       h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: () => file.click() }, 'Open a backup'),
-        actionButton('Save only the words as a text file', 'Getting it ready…', async () => void (await giveFile(await makeText(), `kwento-${dayKey()}.txt`)), 'item')), file,
+        actionButton('Save only the words as a text file', 'Getting it ready…', async () => void (await giveFile(await makeText(), `lifelog-${dayKey()}.txt`)), 'item')), file,
     ],
   }
 }
@@ -252,7 +265,9 @@ async function savedView(): Promise<View> {
 const privacyView = (): View => ({
   title: 'Privacy', tab: 'settings', back: HOME,
   nodes: [
-    h('p', {}, 'Entries, recordings and keys stay on this phone.'),
+    h('p', {}, 'Recordings and AI keys stay on this phone. Your words do too, unless you turn on the online copy.'),
+    h('p', {}, 'The online copy holds your email, words, moods and doodles in a private database at Neon. Only your password opens it in the app. The owner of the database could read it, and that is you.'),
+    h('p', {}, 'You can delete the online copy at any time in Settings, Online copy.'),
     h('p', {}, 'To write down a recording, the app sends it to the service whose key you added. Titles and doodles need only the words.'),
     h('p', {}, 'NVIDIA requests pass through this app’s own web address, which does not keep them.'),
   ],
@@ -266,6 +281,10 @@ export async function settingsView(page = ''): Promise<View> {
   if (page === 'colors') return colorsView()
   if (page === 'saved') return savedView()
   if (page === 'privacy') return privacyView()
+  if (page === 'accounts') return accountsView()
+  if (page === 'online') return onlineView()
+  if (page === 'create' || page === 'signin' || page === 'reset') return signInView(page)
+  if (page === 'password' && account().online) return passwordView()
   const settings = await getSettings()
   if (page === 'keys') return keysView(settings)
   if (page === 'language') return languageView(settings)

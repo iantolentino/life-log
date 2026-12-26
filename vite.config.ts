@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createHash } from 'node:crypto'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, runnerImport, type Plugin } from 'vite'
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] }
 
@@ -17,20 +17,27 @@ const offline = (): Plugin => ({
   },
 })
 
-/** Runs api/ on this computer the way Vercel does. */
-async function api(req: IncomingMessage, res: ServerResponse, load: () => Promise<{ POST: (r: Request) => Promise<Response> }>) {
-  if (req.method !== 'POST') return void res.writeHead(405).end()
-  const parts: Buffer[] = []
-  for await (const part of req) parts.push(part as Buffer)
-  const answer = await (await load()).POST(new Request('http://localhost/api/nvidia', { method: 'POST', headers: req.headers as Record<string, string>, body: Buffer.concat(parts) }))
-  res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text())
+type Local = { start: () => Promise<{ routes: Record<string, (r: Request) => Promise<Response>> }> }
+
+/** Runs api/ on this computer the way Vercel does, with a throwaway database. */
+const serve = (load: () => Promise<Local>) => {
+  let started: ReturnType<Local['start']> | undefined
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    const { routes } = await (started ??= load().then((m) => m.start()))
+    const route = routes[(req.url ?? '').replace(/^\/|\?.*$/g, '')]
+    if (!route) return void res.writeHead(404).end()
+    if (req.method !== 'POST') return void res.writeHead(405).end()
+    const parts: Buffer[] = []
+    for await (const part of req) parts.push(part as Buffer)
+    const answer = await route(new Request('http://localhost/', { method: 'POST', headers: req.headers as Record<string, string>, body: Buffer.concat(parts) }))
+    res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text())
+  }
 }
 
 const localApi = (): Plugin => ({
   name: 'local-api',
-  configureServer(server) {
-    server.middlewares.use('/api/nvidia', (req, res) => void api(req, res, () => server.ssrLoadModule('/api/nvidia.ts') as never))
-  },
+  configureServer: (server) => void server.middlewares.use('/api', serve(() => server.ssrLoadModule('/server/local.ts') as Promise<unknown> as Promise<Local>)),
+  configurePreviewServer: (server) => void server.middlewares.use('/api', serve(async () => (await runnerImport<Local>('./server/local.ts')).module)),
 })
 
 export default defineConfig({

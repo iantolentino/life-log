@@ -14,9 +14,11 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "idb": "^8.0.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@fontsource/caveat": "^6.0.0",
     "@fontsource/figtree": "^6.0.0",
     "@fontsource/gaegu": "^6.0.0",

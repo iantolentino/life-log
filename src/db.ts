@@ -1,5 +1,7 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
+import { storageName } from './accounts.js'
 import { FIRST_LOOK } from './doodle/look.js'
+import type { DayRecord, EntryRecord } from './records.js'
 import type { Audio, Day, Entry, Settings } from './types.js'
 
 interface Schema extends DBSchema {
@@ -9,7 +11,14 @@ interface Schema extends DBSchema {
   settings: { key: string; value: Settings }
   /** Pieces of a recording in progress, so a crash or a closed app loses at most two seconds. */
   drafts: { key: number; value: DraftPiece }
+  /** What still has to be copied to the database: "e:" and an entry id, or "d:" and a day. */
+  changes: { key: string; value: Change }
+  sync: { key: string; value: SyncState }
 }
+
+/** `n` is new for every change, so a change made while copying is not lost. `gone` is set when the entry was deleted. */
+export type Change = { key: string; n: string; gone?: { day: string; at: string } }
+export type SyncState = { account: string; since: number; copiedAt: string | null; problem: 'signed-out' | 'failed' | null }
 
 export type DraftPiece = { startedAt: string; type: string; seconds: number; data: ArrayBuffer }
 
@@ -17,9 +26,14 @@ export const DEFAULTS: Settings = { groqKey: '', googleKey: '', nvidiaKey: '', l
 
 let opening: Promise<IDBPDatabase<Schema>> | undefined
 
-function db() {
-  opening ??= openDB<Schema>('kwento', 1, {
-    upgrade(d) {
+const open = (name: string) =>
+  openDB<Schema>(name, 2, {
+    upgrade(d, from) {
+      if (from < 2) {
+        d.createObjectStore('changes', { keyPath: 'key' })
+        d.createObjectStore('sync')
+      }
+      if (from >= 1) return
       const entries = d.createObjectStore('entries', { keyPath: 'id' })
       entries.createIndex('day', 'day')
       entries.createIndex('createdAt', 'createdAt')
@@ -28,7 +42,15 @@ function db() {
       d.createObjectStore('settings')
       d.createObjectStore('drafts', { autoIncrement: true })
     },
-  }).catch((error) => {
+    // Lets a newer version of the app in another window update the storage.
+    blocking() {
+      void opening?.then((d) => d.close())
+      opening = undefined
+    },
+  })
+
+function db() {
+  opening ??= open(storageName()).catch((error) => {
     opening = undefined
     throw error
   })
@@ -40,35 +62,55 @@ export const onChange = (fn: () => void) => void listeners.add(fn)
 const changed = () => listeners.forEach((fn) => fn())
 export const announce = changed
 
+type Writing = IDBPTransaction<Schema, ('entries' | 'audio' | 'days' | 'settings' | 'drafts' | 'changes' | 'sync')[], 'readwrite'>
+/** Notes a change in the same step that makes it, so neither can exist without the other. */
+const note = (tx: unknown, key: string, gone?: Change['gone']) =>
+  void (tx as Writing).objectStore('changes').put({ key, n: crypto.randomUUID(), ...(gone && { gone }) })
+/** Always later than the last change, even if the phone's clock was set back. */
+const later = (before?: string) => new Date(Math.max(Date.now(), before ? Date.parse(before) + 1 : 0)).toISOString()
+const stamped = (day: Day, old?: Day): Day => ({ ...day, updatedAt: later(old?.updatedAt) })
+const COPIED = ['title', 'titleByYou', 'text', 'textByYou', 'favorite', 'cutShort', 'feel', 'day'] as const
+
 export async function addEntry(entry: Entry, audio: Audio | null, scene: Day) {
-  const tx = (await db()).transaction(['entries', 'audio', 'days', 'drafts'], 'readwrite')
+  const tx = (await db()).transaction(['entries', 'audio', 'days', 'drafts', 'changes'], 'readwrite')
   void tx.objectStore('entries').put(entry)
+  note(tx, `e:${entry.id}`)
   if (audio) {
     void tx.objectStore('audio').put(audio)
     // The safety copy goes only in the same step that stores the finished recording.
     void tx.objectStore('drafts').clear()
   }
   const days = tx.objectStore('days')
-  if (!(await days.get(entry.day))) void days.put(scene)
+  if (!(await days.get(entry.day))) {
+    void days.put(stamped(scene))
+    note(tx, `d:${entry.day}`)
+  }
   await tx.done
   changed()
 }
 
 /** Reads and writes in one step, so a slow AI answer can't overwrite an edit made meanwhile. */
 export async function patchEntry(id: string, change: (entry: Entry) => Partial<Entry>) {
-  const tx = (await db()).transaction('entries', 'readwrite')
-  const entry = await tx.store.get(id)
-  if (entry) await tx.store.put({ ...entry, ...change(entry), updatedAt: new Date().toISOString() })
+  const tx = (await db()).transaction(['entries', 'changes'], 'readwrite')
+  const entry = await tx.objectStore('entries').get(id)
+  if (entry) {
+    const next = { ...entry, ...change(entry) }
+    // Waiting for a key or the internet is this phone's business. It must not beat a real edit made elsewhere.
+    const edited = COPIED.some((k) => JSON.stringify(next[k]) !== JSON.stringify(entry[k]))
+    if (edited) note(tx, `e:${id}`)
+    await tx.objectStore('entries').put(edited ? { ...next, updatedAt: later(entry.updatedAt) } : next)
+  }
   await tx.done
   changed()
 }
 
 export async function deleteEntry(id: string) {
-  const tx = (await db()).transaction(['entries', 'audio', 'days'], 'readwrite')
+  const tx = (await db()).transaction(['entries', 'audio', 'days', 'changes'], 'readwrite')
   const entries = tx.objectStore('entries')
   const entry = await entries.get(id)
   if (entry) {
     await entries.delete(id)
+    note(tx, `e:${id}`, { day: entry.day, at: later(entry.updatedAt) })
     await tx.objectStore('audio').delete(id)
     if (!(await entries.index('day').count(entry.day))) await tx.objectStore('days').delete(entry.day)
   }
@@ -77,13 +119,17 @@ export async function deleteEntry(id: string) {
 }
 
 export async function moveEntry(id: string, day: string, scene: Day) {
-  const tx = (await db()).transaction(['entries', 'days'], 'readwrite')
+  const tx = (await db()).transaction(['entries', 'days', 'changes'], 'readwrite')
   const entries = tx.objectStore('entries')
   const days = tx.objectStore('days')
   const entry = await entries.get(id)
   if (entry && entry.day !== day) {
-    await entries.put({ ...entry, day, todo: entry.todo ?? 'describe', problem: null, updatedAt: new Date().toISOString() })
-    if (!(await days.get(day))) await days.put(scene)
+    await entries.put({ ...entry, day, todo: entry.todo ?? 'describe', problem: null, updatedAt: later(entry.updatedAt) })
+    note(tx, `e:${id}`)
+    if (!(await days.get(day))) {
+      await days.put(stamped(scene))
+      note(tx, `d:${day}`)
+    }
     if (!(await entries.index('day').count(entry.day))) await days.delete(entry.day)
   }
   await tx.done
@@ -91,19 +137,25 @@ export async function moveEntry(id: string, day: string, scene: Day) {
 }
 
 export async function saveScene(day: Day) {
-  const tx = (await db()).transaction(['entries', 'days'], 'readwrite')
+  const tx = (await db()).transaction(['entries', 'days', 'changes'], 'readwrite')
   const old = await tx.objectStore('days').get(day.day)
   const hasEntries = await tx.objectStore('entries').index('day').count(day.day)
   // A picture the user picked stays until the user changes it.
-  if (hasEntries && (day.chosen || !old?.chosen)) await tx.objectStore('days').put(day)
+  if (hasEntries && (day.chosen || !old?.chosen)) {
+    await tx.objectStore('days').put(stamped(day, old))
+    note(tx, `d:${day.day}`)
+  }
   await tx.done
   changed()
 }
 
 export async function letAppChooseScene(day: string) {
-  const tx = (await db()).transaction('days', 'readwrite')
-  const old = await tx.store.get(day)
-  if (old) await tx.store.put({ ...old, chosen: false })
+  const tx = (await db()).transaction(['days', 'changes'], 'readwrite')
+  const old = await tx.objectStore('days').get(day)
+  if (old) {
+    await tx.objectStore('days').put(stamped({ ...old, chosen: false }, old))
+    note(tx, `d:${day}`)
+  }
   await tx.done
 }
 
@@ -145,6 +197,13 @@ export async function saveSettings(change: Partial<Settings>) {
   await tx.done
 }
 
+/** Starts a new account's diary with some settings. */
+export async function giveSettings(name: string, change: Partial<Settings>) {
+  const other = await open(name)
+  await other.put('settings', { ...DEFAULTS, ...change }, 'main')
+  other.close()
+}
+
 export const addDraft = async (piece: DraftPiece) => void (await (await db()).add('drafts', piece))
 export const getDrafts = async () => (await db()).getAll('drafts')
 export const clearDrafts = async () => (await db()).clear('drafts')
@@ -158,10 +217,14 @@ export async function restore(entries: Entry[], days: Day[], audioFor: (id: stri
     if (mine && mine.updatedAt >= entry.updatedAt) continue
     const audio = await audioFor(entry.id)
     const scene = days.find((x) => x.day === entry.day)
-    const tx = d.transaction(['entries', 'audio', 'days'], 'readwrite')
+    const tx = d.transaction(['entries', 'audio', 'days', 'changes'], 'readwrite')
     void tx.objectStore('entries').put(entry)
+    note(tx, `e:${entry.id}`)
     if (audio) void tx.objectStore('audio').put(audio)
-    if (scene && !(await tx.objectStore('days').get(entry.day))) void tx.objectStore('days').put(scene)
+    if (scene && !(await tx.objectStore('days').get(entry.day))) {
+      void tx.objectStore('days').put(stamped(scene))
+      note(tx, `d:${entry.day}`)
+    }
     if (mine && mine.day !== entry.day && !(await tx.objectStore('entries').index('day').count(mine.day))) {
       void tx.objectStore('days').delete(mine.day)
     }
@@ -173,8 +236,87 @@ export async function restore(entries: Entry[], days: Day[], audioFor: (id: stri
 }
 
 export async function deleteEverything() {
-  const tx = (await db()).transaction(['entries', 'audio', 'days', 'settings', 'drafts'], 'readwrite')
-  await Promise.all((['entries', 'audio', 'days', 'settings', 'drafts'] as const).map((n) => tx.objectStore(n).clear()))
+  const tx = (await db()).transaction(['entries', 'audio', 'days', 'settings', 'drafts', 'changes', 'sync'], 'readwrite')
+  await Promise.all((['entries', 'audio', 'days', 'settings', 'drafts', 'changes', 'sync'] as const).map((n) => tx.objectStore(n).clear()))
+  await tx.done
+  changed()
+}
+
+// ---- Copying to the database. sync.ts decides when, this part keeps the phone's side right.
+
+export const getSync = async () => (await db()).get('sync', 'main')
+export const setSync = async (state: SyncState | null) => void (state ? await (await db()).put('sync', state, 'main') : await (await db()).delete('sync', 'main'))
+export const countChanges = async () => (await db()).count('changes')
+
+/** After signing in, everything already on the phone has to be copied once. Notes about deleted entries stay. */
+export async function noteEverything() {
+  const tx = (await db()).transaction(['entries', 'days', 'changes'], 'readwrite')
+  for (const id of await tx.objectStore('entries').getAllKeys()) note(tx, `e:${id}`)
+  for (const day of await tx.objectStore('days').getAll()) {
+    if (!day.updatedAt) void tx.objectStore('days').put(stamped(day))
+    note(tx, `d:${day.day}`)
+  }
+  await tx.done
+}
+
+/** The next changes, with what they are about. Days wait until every entry is copied, because the database drops days without one. */
+export async function nextChanges(limit: number) {
+  const tx = (await db()).transaction(['entries', 'days', 'changes'])
+  let list = await tx.objectStore('changes').getAll(IDBKeyRange.bound('e:', 'e;'), limit)
+  if (!list.length) list = await tx.objectStore('changes').getAll(IDBKeyRange.bound('d:', 'd;'), limit)
+  return Promise.all(list.map(async (change) => ({
+    change,
+    entry: change.key.startsWith('e:') ? await tx.objectStore('entries').get(change.key.slice(2)) : undefined,
+    day: change.key.startsWith('d:') ? await tx.objectStore('days').get(change.key.slice(2)) : undefined,
+  })))
+}
+
+export async function changesCopied(done: Change[]) {
+  const tx = (await db()).transaction('changes', 'readwrite')
+  for (const change of done) if ((await tx.store.get(change.key))?.n === change.n) await tx.store.delete(change.key)
+  await tx.done
+}
+
+/** Brings in what changed elsewhere. Recordings and unsent newer changes on this phone are kept. Returns true if anything changed. */
+export async function takeIn(records: EntryRecord[], days: DayRecord[]) {
+  const tx = (await db()).transaction(['entries', 'audio', 'days', 'changes'], 'readwrite')
+  const entries = tx.objectStore('entries')
+  let any = false
+  for (const { deleted, feel, ...record } of records) {
+    const mine = await entries.get(record.id)
+    const waiting = await tx.objectStore('changes').get(`e:${record.id}`)
+    if ((mine && mine.updatedAt >= record.updatedAt) || (waiting?.gone && waiting.gone.at >= record.updatedAt) || (deleted && !mine)) continue
+    any = true
+    void tx.objectStore('changes').delete(`e:${record.id}`)
+    if (deleted) {
+      void entries.delete(record.id)
+      void tx.objectStore('audio').delete(record.id)
+      continue
+    }
+    const base = mine ?? { words: [], levels: [], todo: null, problem: null }
+    // Someone wrote the words on another phone, so this recording needs no more writing down.
+    const done = base.todo === 'text' && record.textByYou
+    void entries.put({ ...base, ...record, feel: feel ?? undefined, ...(done && { todo: null, problem: null }) })
+  }
+  for (const day of days) {
+    const mine = await tx.objectStore('days').get(day.day)
+    if (mine?.updatedAt && mine.updatedAt >= day.updatedAt) continue
+    any = true
+    void tx.objectStore('days').put(day)
+  }
+  await tx.done
+  return any
+}
+
+/** After everything is in: no picture without an entry, and no entry without a picture. */
+export async function tidyDays(sceneFor: (entry: Entry) => Day) {
+  const tx = (await db()).transaction(['entries', 'days'], 'readwrite')
+  const byDay = tx.objectStore('entries').index('day')
+  const known = new Set(await tx.objectStore('days').getAllKeys())
+  for (const day of known) if (!(await byDay.count(day))) void tx.objectStore('days').delete(day)
+  for (let cursor = await byDay.openCursor(null, 'nextunique'); cursor; cursor = await cursor.continue()) {
+    if (!known.has(cursor.value.day)) void tx.objectStore('days').put(sceneFor(cursor.value))
+  }
   await tx.done
   changed()
 }

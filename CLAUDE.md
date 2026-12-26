@@ -1,4 +1,4 @@
-# Kwento (working name)
+# Lifelog (first called Kwento)
 
 A private voice diary web app. The user talks, the app writes it down, gives it a title, and adds a small picture for the day. Hosted on Vercel, opened on an iPhone, added to the Home Screen.
 
@@ -12,9 +12,11 @@ A private voice diary web app. The user talks, the app writes it down, gives it 
 
 ## Rules
 
-- **Original app.** Lifelog is a reference for what a voice diary does. Use our own name, icon, artwork, colors, layout and wording. Never copy its doodles, icon, screenshots or text into this project.
+- **Original app.** Lifelog is a reference for what a voice diary does. The shown name "Lifelog" is the user's choice. Use our own icon, artwork, colors, layout and wording. Never copy its doodles, icon, screenshots or text into this project.
 - **Never lose a recording.** Audio is saved on the phone before any upload or AI step. A failed upload or AI call must leave the entry playable and able to retry.
-- **Keys and diary stay on the phone.** Never put a key, an entry or a backup in the code or in git. The repo is public.
+- **The phone comes first.** Everything is saved on the phone before anything is copied. Only words, moods and doodles may go to the database. Recordings and AI keys never leave the phone for it.
+- **Nothing private in git.** No key, entry, backup, email, password or setup code. The repo is public.
+- **One account never sees another.** Every database query filters by the account id that `signedIn` returns, never by one sent in the body.
 - **AI answers are untrusted.** They pass through `readDescription` and `cleanScene`. Never insert text as HTML.
 - **Change saved data with care.** The only copy is on the user's phone. A new shape needs a version step in `src/db.ts`, and old backups must still open.
 - **No loops.** Before trying a fix, check "Tried and failed" in `PROGRESS.md`. After two failed tries at the same idea, write it down there and change approach.

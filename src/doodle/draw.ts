@@ -1,6 +1,6 @@
 import { s } from '../dom.js'
 import type { Scene } from '../scene/parts.js'
-import { act, actOf, doodleWords, type Pose } from './acts.js'
+import { act, actOf, doodleWords, weatherOf, weatherShapes, type Pose } from './acts.js'
 import type { Character } from './look.js'
 import { ink, seedOf, straight, type Fill } from './pen.js'
 
@@ -134,8 +134,10 @@ function art(scene: Scene, who: Character, day: number, shake: number, thin: num
   const b = { ...base, w: base.w * thin }
   if (alone) return [person(b, standing(scene.mood), scene.mood, shake)]
   const a = act(actOf(scene))
-  const things = (list: string[] = [], more: number) => list.flatMap((t, i) => ink(t.slice(2), shake + more + i * 3, b.w, t[0] === 'l' ? null : (t[0] as Fill), b.twice))
-  return [...things(a.back, 0), ...a.who.map((q, i) => person(b, q, scene.mood, shake + i * 17, i > 0)), ...things(a.front, 60)]
+  const things = (list: string[] = [], more: number, w = b.w) => list.flatMap((t, i) => ink(t.slice(2), shake + more + i * 3, w, t[0] === 'l' ? null : (t[0] as Fill), b.twice))
+  const { move, scale, shapes } = weatherOf(scene)
+  const weather = shapes.length ? [g(move, things(shapes, 90, b.w / scale))] : []
+  return [...things(a.back, 0), ...weather, ...a.who.map((q, i) => person(b, q, scene.mood, shake + i * 17, i > 0)), ...things(a.front, 60)]
 }
 
 type Options = { who: Character; /** How large it shows. Lines get thinner as it grows. */ size?: 's' | 'm' | 'l'; moving?: boolean; alone?: boolean; label?: boolean }
@@ -147,6 +149,10 @@ export function doodle(scene: Scene, seed: string, { who, size = 's', moving = f
   // Three slightly different drawings in turn make the lines look alive.
   return s('svg', props, ...(moving ? [0, 1, 2].map((i) => s('g', { class: 'frame' }, ...art(scene, who, day, day + i * 2.3, thin, alone))) : art(scene, who, day, day, thin, alone)))
 }
+
+/** One kind of weather by itself, for the buttons that pick it. */
+export const weatherPicture = (weather: Scene['weather']) =>
+  s('svg', { viewBox: '-16 -16 32 32', class: 'doodle', 'aria-hidden': 'true' }, ...weatherShapes(weather).flatMap((t, i) => ink(t.slice(2), 5 + i, 1.1, t[0] === 'l' ? null : (t[0] as Fill))))
 
 /** Only the head, for the mood buttons and the app icon. */
 export function moodFace(mood: Scene['mood'], who: Character): SVGElement {

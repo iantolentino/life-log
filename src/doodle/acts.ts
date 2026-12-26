@@ -11,6 +11,30 @@ const C = (x: number, y: number, r: number) => `M${x - r} ${y} A${r} ${r} 0 1 0 
 const legs = (x: number): Limb[] => [[x - 5, 75, x - 7, 89], [x + 5, 75, x + 7, 89]]
 /** Someone standing at x. */
 const stand = (x: number, a: Limb[], l = legs(x)): Pose => ({ h: [x, 31], n: [x, 42], p: [x, 64], a, l })
+
+/** Where each picture has room for the weather. Most have it at the top right. */
+const ROOM: Partial<Record<string, [x: number, y: number, scale?: number]>> = {
+  home: [90, 9, 0.7], friends: [92, 9, 0.6], city: [12, 14], book: [12, 14], travel: [11, 13], boat: [13, 14], music: [12, 13], bird: [11, 13], sick: [12, 14], sea: [84, 17], hills: [88, 14], gym: [91, 47],
+}
+const CLOUD = 'M-8 5 Q-12 4 -10 0 Q-9 -3 -5 -2 Q-3 -8 2 -6 Q6 -5 5 -1 Q10 -2 10 2 Q10 5 6 5 Z'
+const WEATHER: Record<Scene['weather'], string[]> = {
+  clear: [],
+  sunny: [`c:${C(0, 0, 6)}`, 'l:M0 -9 L0 -11.500 M0 9 L0 11.500 M-9 0 L-11 0 M9 0 L11 0 M-6.400 -6.400 L-8 -8 M6.400 -6.400 L8 -8 M-6.400 6.400 L-8 8 M6.400 6.400 L8 8'],
+  cloudy: [`w:${CLOUD}`],
+  rain: [`w:${CLOUD}`, 'l:M-5 9 L-6.500 13 M0 9 L-1.500 13 M5 9 L3.500 13'],
+  windy: ['l:M-10 -4 L4 -4 Q9 -4 8 -8 Q6 -11 3 -8 M-7 1 L9 1 M-10 6 L2 6 Q6 6 5 9 Q3 12 1 9'],
+}
+/** Drawn in these activities when no weather was mentioned. */
+const USUAL: Partial<Record<string, string>> = { sea: `c:${C(0, 0, 8)}`, hills: `w:${C(0, 0, 6)}` }
+/** The weather to add beside an activity, and where. The rainy day drawing already has its own rain. */
+export const weatherOf = (scene: Scene) => {
+  const name = actOf(scene)
+  const [x, y, scale = 1] = ROOM[name] ?? [88, 13]
+  const usual = scene.weather === 'clear' ? USUAL[name] : undefined
+  return { move: `translate(${x} ${y}) scale(${scale})`, scale, shapes: name === 'rain' ? [] : usual ? [usual] : WEATHER[scene.weather] }
+}
+export const weatherShapes = (weather: Scene['weather']) => WEATHER[weather]
+
 const TABLE = ['w:M10 66 L90 66 L90 70 L10 70 Z', 'l:M18 70 L16 89 M82 70 L84 89']
 const BED = ['l:M5 40 L5 89 M5 77 L95 77 M95 60 L95 89', 'w:M8 66 Q8 58 26 58 Q42 59 40 70 Q38 76 24 76 Q8 76 8 66 Z']
 const BLANKET = 'c:M33 66 Q38 54 56 57 Q76 49 93 63 L93 77 L31 77 Z'
@@ -23,9 +47,9 @@ export const ACTS = {
   cook: { name: 'Cooking', place: 'kitchen', who: [stand(32, [[21, 54, 22, 65], [44, 51, 61, 41]])], front: ['w:M54 62 L94 62 L94 89 L54 89 Z', 'l:M60 71 L88 71 M62 66 L65 66 M83 66 L86 66', 'l:M61 41 L69 54', 'c:M59 47 L87 47 L85 61 L61 61 Z', 'l:M54 51 L59 51 M87 51 L92 51 M70 40 Q67 36 70 32 Q73 28 70 24 M79 40 Q76 36 79 32 Q82 28 79 24'] },
   friends: { name: 'With friends', place: 'city', thing: 'friends', who: [{ h: [31, 34], n: [31, 45], p: [31, 67], a: [[19, 52, 12, 40], [41, 54, 50, 52]], l: [[27, 78, 25, 89], [35, 78, 37, 89]] }, { h: [69, 34], n: [69, 45], p: [69, 67], a: [[59, 54, 50, 52], [81, 52, 88, 40]], l: [[65, 78, 63, 89], [73, 78, 75, 89]] }], front: ['c:M50 22 Q40 14 45 8 Q49 6 50 11 Q51 6 55 8 Q60 14 50 22 Z'] },
   phone: { name: 'On the phone', place: 'home', thing: 'phone', who: [stand(48, [[36, 54, 38, 65], [64, 51, 66, 36]])], front: ['k:M63 25 L70 25 L70 40 L63 40 Z', 'l:M76 26 Q80 32 76 38 M82 22 Q89 32 82 42', 'w:M6 10 L28 10 L28 26 L22 26 L18 32 L16 26 L6 26 Z', 'l:M11 16 L23 16 M11 21 L19 21'] },
-  sea: { name: 'At the sea', place: 'sea', who: [{ h: [50, 34], n: [50, 45], p: [50, 64], a: [[36, 48, 27, 36], [64, 48, 73, 36]], l: [] }], back: [`c:${C(84, 17, 8)}`], front: ['c:M25 63 Q25 54 50 54 Q75 54 75 63 Q75 73 50 73 Q25 73 25 63 Z', 'l:M37 55 L35 71 M63 55 L65 71 M2 74 Q10 67 18 74 Q26 81 34 75 M66 75 Q74 68 82 75 Q90 82 98 74 M16 86 Q24 79 32 86 Q40 93 48 86 Q56 79 64 86 Q72 93 80 86'] },
+  sea: { name: 'At the sea', place: 'sea', who: [{ h: [50, 34], n: [50, 45], p: [50, 64], a: [[36, 48, 27, 36], [64, 48, 73, 36]], l: [] }], front: ['c:M25 63 Q25 54 50 54 Q75 54 75 63 Q75 73 50 73 Q25 73 25 63 Z', 'l:M37 55 L35 71 M63 55 L65 71 M2 74 Q10 67 18 74 Q26 81 34 75 M66 75 Q74 68 82 75 Q90 82 98 74 M16 86 Q24 79 32 86 Q40 93 48 86 Q56 79 64 86 Q72 93 80 86'] },
   boat: { name: 'On a boat', place: 'sea', thing: 'boat', who: [{ h: [38, 32], n: [38, 43], p: [38, 64], a: [[26, 46, 18, 34], [50, 52, 60, 48]], l: [] }], back: ['l:M66 66 L66 12', 'w:M68 14 L94 54 L68 54 Z'], front: ['c:M14 64 L88 64 L76 81 L28 81 Z', 'l:M2 86 Q10 79 18 86 Q26 93 34 86 Q42 79 50 86 Q58 93 66 86 Q74 79 82 86 Q90 93 98 86'] },
-  hills: { name: 'In the hills', place: 'hills', who: [{ ...stand(50, [[38, 46, 29, 34], [62, 46, 71, 34]]), move: 'translate(11 -3) scale(.62)', scale: 0.62 }], back: ['c:M2 90 L34 54 Q43 49 54 54 L98 90 Z', 'l:M62 60 L62 22 M20 80 L26 74 M70 82 L77 82', 'w:M62 22 L80 28 L62 35 Z', `w:${C(88, 14, 6)}`] },
+  hills: { name: 'In the hills', place: 'hills', who: [{ ...stand(50, [[38, 46, 29, 34], [62, 46, 71, 34]]), move: 'translate(11 -3) scale(.62)', scale: 0.62 }], back: ['c:M2 90 L34 54 Q43 49 54 54 L98 90 Z', 'l:M62 60 L62 22 M20 80 L26 74 M70 82 L77 82', 'w:M62 22 L80 28 L62 35 Z'] },
   walk: { name: 'Walking', place: 'road', thing: 'bag', who: [{ h: [42, 28], n: [42, 39], p: [41, 62], a: [[33, 50, 28, 59], [51, 51, 58, 57]], l: [[53, 73, 58, 89], [33, 75, 23, 86]] }], back: ['l:M84 89 L84 56 M84 70 L90 64', 'w:M84 62 Q67 61 70 46 Q70 31 84 31 Q98 32 97 47 Q99 61 84 62 Z', 'c:M31 42 Q22 43 23 53 L25 64 L37 63 L38 41 Z', 'l:M2 90 L98 90'] },
   city: { name: 'Out in the city', place: 'city', who: [stand(48, [[36, 48, 27, 37], [59, 54, 61, 65]])], back: ['w:M4 44 L22 44 L22 89 L4 89 Z', 'b:M74 24 L95 24 L95 89 L74 89 Z', 'l:M10 52 L16 52 M10 62 L16 62 M10 72 L16 72 M80 33 L89 33 M80 43 L89 43 M80 53 L89 53 M80 63 L89 63 M80 73 L89 73 M2 90 L98 90'] },
   car: { name: 'In the car', place: 'road', thing: 'car', who: [{ h: [50, 34], n: [50, 45], p: [50, 60], a: [], l: [], move: 'translate(24 29) scale(.5)', scale: 0.5 }], back: ['c:M4 62 L16 61 L28 40 L66 40 L79 60 L95 64 L95 80 L4 80 Z', 'w:M32 45 L62 45 L72 60 L24 60 Z'], front: ['l:M49 61 L49 78 M55 67 L60 67 M2 90 L98 90', `k:${C(25, 80, 9)}`, `k:${C(75, 80, 9)}`, `w:${C(25, 80, 3.5)}`, `w:${C(75, 80, 3.5)}`] },
@@ -79,4 +103,5 @@ export function sceneFor(name: ActName, mood: Scene['mood'], old: Scene): Scene 
   const a = act(name)
   return { sky: old.sky, weather: a.weather ?? (old.weather === 'rain' ? 'cloudy' : old.weather), place: a.place, things: a.thing ? [a.thing] : [], mood }
 }
-export const doodleWords = (scene: Scene) => `Doodle: ${act(actOf(scene)).name.toLowerCase()}. Mood: ${scene.mood}.`
+const SAID: Partial<Record<Scene['weather'], string>> = { sunny: ' Sunny.', cloudy: ' Cloudy.', windy: ' Windy.', rain: ' Raining.' }
+export const doodleWords = (scene: Scene) => `Doodle: ${act(actOf(scene)).name.toLowerCase()}.${(weatherOf(scene).shapes.length && SAID[scene.weather]) || ''} Mood: ${scene.mood}.`

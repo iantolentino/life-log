@@ -1,4 +1,5 @@
 import type { Look } from './doodle/look.js'
+import type { Feel } from './scene/feel.js'
 import type { Scene } from './scene/parts.js'
 
 export type Word = { w: string; s: number; e: number }
@@ -25,11 +26,14 @@ export type Entry = {
   problem: Problem | null
   /** The recording came out shorter than the timer. */
   cutShort: boolean
+  /** What the user picked while writing. Missing on entries without it. */
+  feel?: Feel
 }
 
 export type Audio = { id: string; type: string; data: ArrayBuffer }
 
-export type Day = { day: string; scene: Scene; chosen: boolean }
+/** `updatedAt` is missing on days from before the database existed. */
+export type Day = { day: string; scene: Scene; chosen: boolean; updatedAt?: string }
 
 export type Settings = {
   groqKey: string

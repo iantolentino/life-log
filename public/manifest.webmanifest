@@ -1,6 +1,6 @@
 {
-  "name": "Kwento",
-  "short_name": "Kwento",
+  "name": "Lifelog",
+  "short_name": "Lifelog",
   "description": "A private voice diary that lives on your phone.",
   "id": "/",
   "start_url": "/",

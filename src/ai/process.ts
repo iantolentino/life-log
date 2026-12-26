@@ -1,5 +1,6 @@
 import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, patchEntry, saveScene } from '../db.js'
 import { fromKey } from '../dates.js'
+import { withFeel } from '../scene/feel.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
 import type { Entry, Problem, Settings } from '../types.js'
 import { readDescription, userText, type Description } from './prompt.js'
@@ -60,11 +61,11 @@ async function describe(entry: Entry, settings: Settings) {
     if (why === 'offline' || why === 'limit') problem = why
     result = { title: pickTitle(entry.text), scene: fallback }
   }
-  await saveScene({ day: entry.day, scene: result.scene, chosen: false })
+  await saveScene({ day: entry.day, scene: withFeel(result.scene, all.map((e) => e.feel)), chosen: false })
   await patchEntry(entry.id, (now) => ({
     title: now.titleByYou ? now.title : result.title,
     // If the words or day changed while the AI was thinking, go again with the new ones.
-    todo: problem || now.text !== entry.text || now.day !== entry.day ? 'describe' : null,
+    todo: problem || now.text !== entry.text || now.day !== entry.day || JSON.stringify(now.feel) !== JSON.stringify(entry.feel) ? 'describe' : null,
     problem,
   }))
 }

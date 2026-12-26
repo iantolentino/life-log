@@ -1,7 +1,9 @@
 import { align } from '../align.js'
+import { account } from '../accounts.js'
 import { clock, length, longDay } from '../dates.js'
 import { deleteEntry, getAudio, patchEntry } from '../db.js'
 import { h } from '../dom.js'
+import { feelWords } from '../scene/feel.js'
 import type { Entry } from '../types.js'
 import { editSheet } from './edit.js'
 import { confirmSheet, icon, toast } from './kit.js'
@@ -26,7 +28,7 @@ export function entryCard(entry: Entry) {
   const heart = h('button', { class: `quiet round ${entry.favorite ? 'on' : ''}`, type: 'button', 'aria-pressed': String(entry.favorite), 'aria-label': 'Favorite' }, icon('heart'))
   heart.addEventListener('click', () => patchEntry(entry.id, (now) => ({ favorite: !now.favorite })))
   const remove = async () => {
-    if (!(await confirmSheet('Delete this entry?', 'The words and the recording will be gone for good.', 'Delete entry'))) return
+    if (!(await confirmSheet('Delete this entry?', account().online ? 'The words and the recording will be gone for good, also from your online copy.' : 'The words and the recording will be gone for good.', 'Delete entry'))) return
     stopPlaying()
     await deleteEntry(entry.id)
     toast('Entry deleted.')
@@ -38,6 +40,7 @@ export function entryCard(entry: Entry) {
     statusLine(entry),
     entry.cutShort && h('p', { class: 'status' }, 'The end of this recording may be missing. Listen to check.'),
     entry.text ? words : null,
+    entry.feel ? h('p', { class: 'tags' }, ...feelWords(entry.feel).map((w) => h('span', {}, w))) : null,
     h('div', { class: 'row end' },
       h('button', { class: 'quiet', type: 'button', onClick: () => editSheet(entry) }, icon('pen'), 'Edit'),
       h('button', { class: 'quiet danger', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
@@ -102,7 +105,7 @@ function voicePlayer(entry: Entry, times: (number | null)[], spans: (HTMLElement
   }
   const play = async () => {
     try {
-      if (!(await load())) return toast('The recording is missing from this phone.')
+      if (!(await load())) return toast('This recording is on the phone that made it. Only the words are copied.')
       if (playing !== audio) playing?.pause()
       playing = audio
       audio.playbackRate = speed

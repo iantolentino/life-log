@@ -1,5 +1,6 @@
 import { allDays, allEntries, getAudio, restore } from './db.js'
 import { clock, isDayKey, longDay } from './dates.js'
+import { cleanFeel } from './scene/feel.js'
 import { cleanScene } from './scene/parts.js'
 import { pickScene } from './scene/pick.js'
 import type { Day, Entry, Word } from './types.js'
@@ -46,6 +47,7 @@ function readEntry(raw: unknown): Entry | null {
     todo: v.todo === 'text' || v.todo === 'describe' ? v.todo : null,
     problem: v.problem === 'silent' ? 'silent' : null,
     cutShort: v.cutShort === true,
+    ...(cleanFeel(v.feel) && { feel: cleanFeel(v.feel) }),
   }
 }
 
@@ -55,7 +57,7 @@ export async function openBackup(file: Blob): Promise<number> {
   const start = FIRST_LINE.length + LENGTH_DIGITS
   const head = await file.slice(0, start).text()
   const size = Number(head.slice(FIRST_LINE.length))
-  if (!head.startsWith(FIRST_LINE) || !Number.isInteger(size) || size <= 0) throw new BackupError('This is not a Kwento backup file.')
+  if (!head.startsWith(FIRST_LINE) || !Number.isInteger(size) || size <= 0) throw new BackupError('This is not a Lifelog backup file.')
   let manifest: Partial<Manifest>
   try {
     manifest = JSON.parse(await file.slice(start, start + size).text()) as Partial<Manifest>

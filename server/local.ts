@@ -1,0 +1,23 @@
+// The server on this computer, for `npm run dev` and the tests. Its database lives in memory and is gone afterwards.
+import { createHash } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { POST as account } from '../api/account.js'
+import { POST as nvidia } from '../api/nvidia.js'
+import { POST as sync } from '../api/sync.js'
+import { useDb, type Db, type Row } from './db.js'
+import { migrate } from './migrate.js'
+
+export const TEST_CODE = 'TEST-CODE-ONLY-HERE'
+
+export async function start() {
+  process.env.SETUP_CODE_HASH = createHash('sha256').update(TEST_CODE.replaceAll('-', '')).digest('hex')
+  const pg = new PGlite()
+  const db: Db = (...list) => pg.transaction(async (tx) => {
+    const results: Row[][] = []
+    for (const [sql, values] of list) results.push((await tx.query<Row>(sql, values)).rows)
+    return results
+  })
+  await migrate(db, 'server/migrations')
+  useDb(db)
+  return { db, routes: { account, nvidia, sync } }
+}
