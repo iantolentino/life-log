@@ -898,7 +898,8 @@ test('tabs fade, and other pages slide the way the user is going', async ({ page
   const go = async (press: () => Promise<unknown>, title: string | RegExp, expected: string) => {
     await press()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    expect(await way(), String(title)).toBe(expected)
+    // Two months can both match the title, so wait for the move itself.
+    await expect.poll(way, String(title)).toBe(expected)
     await expect(page.locator('.page')).toHaveCount(1)
     expect(await page.locator('.page').evaluate((el) => [el.getBoundingClientRect().left, el.getAnimations().length])).toEqual([0, 0])
     await noSidewaysScroll(page)
