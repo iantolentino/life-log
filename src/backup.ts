@@ -67,7 +67,7 @@ export async function openBackup(file: Blob): Promise<number> {
   const entries = (manifest.entries ?? []).map(readEntry).filter((e) => e !== null)
   const days = (manifest.days ?? []).filter((d) => isDayKey(d?.day)).map((d): Day => ({
     day: d.day, chosen: d.chosen === true, scene: cleanScene(d.scene, pickScene('', new Date())),
-    ...(d.summary && { summary: { text: text(d.summary.text, 400), of: text(d.summary.of, 20_000) } }),
+    ...(d.summary && { summary: { text: text(d.summary.text, 400), of: text(d.summary.of, 20_000), words: text(d.summary.words, 40) } }),
   }))
   const places = new Map<string, { type: string; from: number; to: number }>()
   let at = start + size

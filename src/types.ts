@@ -36,7 +36,7 @@ export type Audio = { id: string; type: string; data: ArrayBuffer }
 export type Day = { day: string; scene: Scene; chosen: boolean; updatedAt?: string; summary?: Summary }
 
 /** The AI's few words about a day with several logs. `of` says which words it was made from. It stays on this phone. */
-export type Summary = { text: string; of: string }
+export type Summary = { text: string; of: string; /** The day in at most three words. Days from before have none. */ words?: string }
 
 export type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
 /** A key that one account lets every account use. The key itself stays on the server. */

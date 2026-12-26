@@ -56,16 +56,45 @@ export const segments = <T extends string>(name: string, options: [T, string, No
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// ---- The keyboard
+// An iPhone lays its keyboard over the page and moves the page by itself, which can hide what is being typed.
+// So while the keyboard is up, a sheet fills exactly the part of the screen that can still be seen.
+const root = document.documentElement
+const screenPart = window.visualViewport
+function showField(field: Element | null) {
+  const sheet = field?.closest('dialog.sheet')
+  if (!field || !sheet || !root.hasAttribute('data-keys')) return
+  const box = (field.closest('.field') ?? field).getBoundingClientRect()
+  const all = sheet.getBoundingClientRect()
+  const above = box.top - all.top - (sheet.querySelector('.sheet-head')?.clientHeight ?? 0) - 4
+  const below = box.bottom - all.bottom + 8
+  if (above < 0) sheet.scrollTop += above
+  else if (below > 0) sheet.scrollTop += Math.min(above, below)
+}
+function followKeyboard() {
+  if (!screenPart) return
+  const typing = document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])') === true
+  root.toggleAttribute('data-keys', typing && screenPart.scale < 1.05 && root.clientHeight - screenPart.height > 120)
+  root.style.setProperty('--seen', `${Math.round(screenPart.height)}px`)
+  root.style.setProperty('--seen-top', `${Math.max(0, Math.round(screenPart.offsetTop))}px`)
+}
+screenPart?.addEventListener('scroll', followKeyboard)
+screenPart?.addEventListener('resize', () => (followKeyboard(), showField(document.activeElement)))
+document.addEventListener('focusin', (event) => (followKeyboard(), showField(event.target as Element)))
+
 export type Sheet = { close: () => void; el: HTMLDialogElement }
 
 export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[], options: { kind?: string; canClose?: () => boolean; action?: (sheet: Sheet) => HTMLElement } = {}): Sheet {
   const el = h('dialog', { class: `sheet ${options.kind ?? ''}`, 'aria-label': title })
+  const y = scrollY
   const sheet: Sheet = {
     el,
     close: () => {
       if (!el.open) return
       if (el.contains(live)) document.body.append(live)
       el.close()
+      // An iPhone may have moved the page behind the sheet to make room for the keyboard.
+      if (scrollY !== y) scrollTo(0, y)
       // The page works again at once, while the sheet slides back down over it.
       el.setAttribute('aria-hidden', 'true')
       el.classList.add('leaving')

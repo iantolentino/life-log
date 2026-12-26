@@ -1,7 +1,7 @@
 import { addDays, clock, dayKey, isDayKey, longDay, monthName, moveMonth, fromKey } from '../dates.js'
 import { daysBetween, entriesBetween, entriesOn, findEntries, getDay } from '../db.js'
 import { h } from '../dom.js'
-import { calendar, type Cell } from '../doodle/calendars.js'
+import { calendar, monthCells } from '../doodle/calendars.js'
 import { doodle, doodleToPng } from '../doodle/draw.js'
 import { feelWords } from '../scene/feel.js'
 import { pickScene } from '../scene/pick.js'
@@ -33,7 +33,7 @@ export const safariHint = () => (onIphone && !installed ? installHint() : null)
 /** A day with several logs, told in one or two sentences. Without the AI, the titles do that. */
 function inShort(day: Day | undefined, entries: Entry[]) {
   if (entries.length < 2) return null
-  const written = day?.summary?.of === wordsOf(entries) ? day.summary.text : null
+  const written = day?.summary?.of === wordsOf(entries) ? day.summary.text || null : null
   const busy = !written && entries.some((e) => working.has(e.id))
   const titles = entries.map((e) => e.title)
   return h('section', { class: 'note', 'aria-label': 'Your day in short' }, h('strong', {}, 'Your day in short'),
@@ -81,11 +81,7 @@ export async function monthView(month: string): Promise<View> {
   const scenes = new Map(days.map((d) => [d.day, d.scene]))
   const hearts = new Set(entries.filter((e) => e.favorite).map((e) => e.day))
   const first = fromKey(`${month}-01`)
-  const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
-  const cells = Array.from({ length: count }, (_, i): Cell => {
-    const key = `${month}-${String(i + 1).padStart(2, '0')}`
-    return { key, day: i + 1, scene: scenes.get(key) ?? null, favorite: hearts.has(key), today: key === today, future: key > today }
-  })
+  const cells = monthCells(month, scenes, hearts, today)
   const kind = look().calendar
   // These show every day, so an empty month still has something to tap.
   const showsAll = kind === 'month' || kind === 'house' || kind === 'train' || kind === 'phone'
@@ -96,10 +92,10 @@ export async function monthView(month: string): Promise<View> {
     around: [arrow(-1, 'Month before', 'back'), atEnd ? null : arrow(1, 'Month after', 'next')],
     tools: [
       ...(days.length ? [h('button', { class: 'quiet round', type: 'button', 'aria-label': 'Share month', onClick: () => shareMonth(month) }, icon('share'))] : []),
-      h('button', { class: 'quiet', type: 'button', onClick: () => otherDaySheet(month) }, icon('month'), 'Open selected date'),
+      h('button', { class: 'quiet select', type: 'button', 'aria-label': 'Select date', onClick: () => otherDaySheet(month) }, icon('month'), h('span', {}, 'Select date')),
     ],
     nodes: [
-      days.length > 0 && h('p', { class: 'date' }, `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story`),
+      days.length > 0 && h('p', { class: 'date count' }, `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story`),
       days.length || showsAll ? calendar(kind, look().character, cells, first.getDay()) : h('div', { class: 'stage small' }, doodle(pickScene('', new Date()), month, { who: look().character, size: 'm', moving: true, alone: true })),
       !days.length && h('p', { class: 'hint center' }, month === today.slice(0, 7) ? 'No entries yet this month. Your first doodle will show up here.' : 'No entries in this month.'),
     ],

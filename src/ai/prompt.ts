@@ -1,5 +1,6 @@
 import { act, actOf } from '../doodle/acts.js'
 import { cleanName } from '../scene/own.js'
+import { threeWords } from '../scene/words.js'
 import { MAX_THINGS, MOODS, PLACES, SKIES, THINGS, WEATHERS, cleanScene, type Scene } from '../scene/parts.js'
 
 export const GROQ = 'https://api.groq.com/openai/v1'
@@ -17,6 +18,7 @@ Work in this order. First sum up, then name it, then choose the picture that sho
 Reply with JSON only, with these fields in this order:
 - summary: 1 or 2 short sentences, at most 40 words, that sum up the whole day, with all entries, in the order it happened. Write as the writer ("I"), in the language they used most. Name only what was really said, in the writer's own words where you can.
 - title: a short title for the entry, 2 to 7 words, in the same language as the entry, naming what happened. No quotes, no date.
+- words: the whole day in at most 3 words, in the same language, naming the main thing that happened, such as "Swam with friends".
 - sky, weather, place, things, mood: the one picture that best shows your summary.
 - draw: empty text when the first thing or the place really shows the main part of your summary. If it does not, name the one object an artist should draw instead, in 1 to 4 English words, such as "giraffe" for a day at the zoo or "broken phone screen". Do not settle for something that is only a little like it.
 Allowed values, with what is drawn in brackets. Reply with the word only, without the brackets:
@@ -36,11 +38,12 @@ const list = (values: readonly string[]) => ({ type: 'string', enum: [...values]
 export const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'title', 'sky', 'weather', 'place', 'things', 'mood', 'draw'],
+  required: ['summary', 'title', 'words', 'sky', 'weather', 'place', 'things', 'mood', 'draw'],
   properties: {
     // The AI fills these in from top to bottom, so it sums up before it picks a picture.
     summary: { type: 'string' },
     title: { type: 'string' },
+    words: { type: 'string' },
     sky: list(SKIES), weather: list(WEATHERS), place: list(PLACES),
     things: { type: 'array', items: list(THINGS) },
     mood: list(MOODS),
@@ -71,7 +74,7 @@ export const DRAW_SCHEMA = {
   },
 }
 
-export type Description = { title: string; summary: string; scene: Scene; /** What to draw when nothing on the lists fits. */ draw: string }
+export type Description = { title: string; summary: string; /** The day in at most three words. */ words: string; scene: Scene; /** What to draw when nothing on the lists fits. */ draw: string }
 
 /** AI answers are treated like any outside input: only known values and a short plain title get through. */
 export function readDescription(answer: string, fallback: Scene): Description {
@@ -80,5 +83,7 @@ export function readDescription(answer: string, fallback: Scene): Description {
   const title = typeof json.title === 'string' ? json.title.replace(/\s+/g, ' ').replace(/^["'\s]+|["'\s.]+$/g, '').slice(0, 80) : ''
   if (!title) throw new Error('The answer had no title')
   const summary = typeof json.summary === 'string' ? json.summary.replace(/\s+/g, ' ').trim().slice(0, 400) : ''
-  return { title, summary, scene: cleanScene({ ...json, own: undefined }, fallback), draw: cleanName(json.draw).replace(/^(?:none|empty|null|n a)$/i, '') }
+  const said = typeof json.words === 'string' ? json.words.replace(/["“”.]/g, '').replace(/\s+/g, ' ').trim() : ''
+  const words = said.split(' ').length > 3 || said.length > 40 ? threeWords(said) : said
+  return { title, summary, words, scene: cleanScene({ ...json, own: undefined }, fallback), draw: cleanName(json.draw).replace(/^(?:none|empty|null|n a)$/i, '') }
 }

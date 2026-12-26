@@ -87,7 +87,7 @@ async function describe(entry: Entry, settings: Settings) {
     // A picture and title always appear. Only problems that pass by themselves are tried again later.
     const why = whyFailed(error)
     if (willPass(why)) problem = why
-    result = { title: pickTitle(entry.text), summary: '', scene: fallback, draw: '' }
+    result = { title: pickTitle(entry.text), summary: '', words: '', scene: fallback, draw: '' }
   }
   if (result.draw) {
     try {
@@ -100,7 +100,7 @@ async function describe(entry: Entry, settings: Settings) {
   }
   await saveScene({ day: entry.day, scene: withFeel(result.scene, all.map((e) => e.feel)), chosen: false })
   // Made from the words as they were sent, so a summary of older words is never shown.
-  if (result.summary && others) await saveSummary(entry.day, { text: result.summary, of: wordsOf(all.map((e) => (e.id === entry.id ? entry : e))) })
+  if (result.words || (result.summary && others)) await saveSummary(entry.day, { text: others ? result.summary : '', words: result.words, of: wordsOf(all.map((e) => (e.id === entry.id ? entry : e))) })
   await patchEntry(entry.id, (now) => ({
     title: now.titleByYou ? now.title : result.title,
     // If the words or day changed while the AI was thinking, go again with the new ones.

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const SHOTS = process.env.SHOTS
 const shot = async (page: Page, name: string) => {
@@ -47,6 +47,13 @@ test.beforeEach(async ({ page }) => {
   email = await enter(page)
 })
 test.afterEach(() => expect(problems).toEqual([]))
+
+/** Where something stands. The page may be drawn again right after saving, so this waits until it is there. */
+async function boxOf(what: Locator) {
+  let box = await what.boundingBox()
+  await expect.poll(async () => (box = await what.boundingBox())).not.toBeNull()
+  return box!
+}
 
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -740,14 +747,16 @@ test('each month shows only its own days, with its arrows beside the name', asyn
   await page.goto('/#/month/2027-02')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('February 2027')
   await expect.poll(days).toEqual(['2027-02-01', '2027-02-28'])
-  const x = async (role: 'link' | 'heading' | 'button', name: string) => (await page.getByRole(role, { name }).boundingBox())!
-  const [back, name, next, share, open] = [await x('link', 'Month before'), await x('heading', 'February 2027'), await x('link', 'Month after'), await x('button', 'Share month'), await x('button', 'Open selected date')]
+  const x = async (role: 'link' | 'heading' | 'button', name: string) => boxOf(page.getByRole(role, { name }))
+  const [back, name, next, share, open] = [await x('link', 'Month before'), await x('heading', 'February 2027'), await x('link', 'Month after'), await x('button', 'Share month'), await x('button', 'Select date')]
   expect(back.x + back.width).toBeLessThanOrEqual(name.x + 1)
   expect(next.x).toBeGreaterThanOrEqual(name.x + name.width - 1)
   expect(next.x - name.x - name.width).toBeLessThan(20)
   expect(share.x).toBeLessThan(open.x)
   expect(open.x + open.width).toBeGreaterThan(page.viewportSize()!.width - 40)
   expect(open.y).toBeLessThan(80)
+  const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+  expect(Math.abs(middle(open) - middle(name))).toBeLessThan(6)
   expect((await page.getByText('2 days with a story').boundingBox())!.y).toBeLessThan((await page.locator('main a.day').first().boundingBox())!.y)
   await noSidewaysScroll(page)
   await shot(page, 'month-top')
@@ -756,6 +765,50 @@ test('each month shows only its own days, with its arrows beside the name', asyn
   await expect.poll(days).toEqual(['2027-03-01'])
   await expect(page.getByRole('link', { name: 'Month after' })).toHaveCount(0)
   await expect(page.locator('.page')).toHaveCount(1)
+})
+
+test('the longest month and its buttons stay on one row, in every font and size', async ({ page }) => {
+  await page.goto('/')
+  await fillMonth(page, [3])
+  await page.evaluate(async () => {
+    const d = await new Promise<IDBDatabase>((ok) => { const o = indexedDB.open('kwento'); o.onsuccess = () => ok(o.result) })
+    const tx = d.transaction('days', 'readwrite')
+    tx.objectStore('days').put({ day: '2026-09-03', chosen: true, scene: { sky: 'day', weather: 'clear', place: 'home', things: [], mood: 'happy' } })
+    await new Promise((ok) => (tx.oncomplete = ok))
+    d.close()
+  })
+  await page.goto('/#/settings/font')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Font')
+  const fonts = await page.locator('main').getByRole('radio').count()
+  expect(fonts).toBeGreaterThan(1)
+  for (let i = 0; i < fonts; i++) {
+    await page.goto('/#/settings/font')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Font')
+    await page.locator('main').getByRole('radio').nth(i).check({ force: true })
+    await page.goto('/#/month/2026-09')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('September 2026')
+    for (const width of [320, 375, 428, 575, 577, 735, 737, 1180]) {
+      await page.setViewportSize({ width, height: 900 })
+      await noSidewaysScroll(page)
+      const found = await page.evaluate(() => {
+        const box = (el: Element) => el.getBoundingClientRect()
+        const name = box(document.querySelector('h1')!)
+        const next = box(document.querySelector('[aria-label="Month after"]')!)
+        const [share, open] = [...document.querySelectorAll('.tools button')].map(box)
+        const count = box(document.querySelector('.count')!)
+        const words = document.createRange()
+        words.selectNodeContents(document.querySelector('.count')!)
+        const text = words.getBoundingClientRect()
+        return { lines: name.height / parseFloat(getComputedStyle(document.querySelector('h1')!).lineHeight), apart: share.left - next.right, level: Math.abs(open.top + open.height / 2 - name.top - name.height / 2), right: innerWidth - open.right, off: Math.abs(text.left + text.width / 2 - count.left - count.width / 2) }
+      })
+      expect(found.lines, `${width}`).toBeLessThan(1.5)
+      expect(found.apart, `${width}`).toBeGreaterThanOrEqual(0)
+      expect(found.level, `${width}`).toBeLessThan(6)
+      expect(found.right, `${width}`).toBeGreaterThanOrEqual(0)
+      expect(found.off, `${width}`).toBeLessThan(2)
+      if (i === 0 && [375, 577, 1180].includes(width)) await shot(page, `month-row-${width}`)
+    }
+  }
 })
 
 test('the icon greets someone logged in after 12 hours away', async ({ page }) => {
@@ -784,8 +837,8 @@ test('another day is opened by tapping it in a small calendar', async ({ page })
   await page.goto('/')
   await write(page, 'A story for today')
   await page.goto('/#/month')
-  await page.getByRole('button', { name: 'Open selected date' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Open selected date' })
+  await page.getByRole('button', { name: 'Select date' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Select date' })
   await expect(sheet.getByRole('heading', { name: 'October 2026' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Wednesday, 14 October 2026, has a story' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /15 October/ })).toBeDisabled()
@@ -960,12 +1013,14 @@ test('the past days are on today, and the week and the month can be shared as pi
     await expect(picture).toBeVisible({ timeout: 15_000 })
     await noSidewaysScroll(page)
     await shot(page, `share-week-${mode}`)
-    await page.getByRole('checkbox', { name: 'Show the titles' }).check()
+    await page.getByRole('checkbox', { name: 'Show what happened' }).uncheck()
     await expect(page.getByRole('button', { name: 'Save picture' })).toBeEnabled({ timeout: 15_000 })
     const week = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Save picture' }).click()
     expect((await week).suggestedFilename()).toMatch(/^lifelog-week-.*\.png$/)
     if (process.env.SHOTS) await (await week).saveAs(`${process.env.SHOTS}/week-${mode}.png`)
+    // Nothing that was built to be painted stays on the page.
+    await expect(page.locator('.unseen')).toHaveCount(0)
     await page.goto('/#/month')
     await page.getByRole('button', { name: 'Share month' }).click()
     await expect(page.getByRole('button', { name: 'Save picture' })).toBeEnabled({ timeout: 15_000 })
@@ -974,6 +1029,82 @@ test('the past days are on today, and the week and the month can be shared as pi
     expect((await month).suggestedFilename()).toMatch(/^lifelog-\d{4}-\d{2}\.png$/)
     if (process.env.SHOTS) await (await month).saveAs(`${process.env.SHOTS}/month-${mode}.png`)
   }
+})
+
+test('the shared week is dressed like the design, and says in a few words what happened', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 30, 15))
+  await page.goto('/')
+  await page.reload()
+  await fillMonth(page, [26, 27, 28])
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => n instanceof HTMLElement && n.className === 'unseen' && seen.push(`${n.firstElementChild!.className}|${n.textContent}`)))).observe(document.body, { childList: true })
+  })
+  const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen)
+  await page.getByRole('link', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Share your week' }).click()
+  await expect(page.getByRole('button', { name: 'Save picture' })).toBeEnabled({ timeout: 15_000 })
+  expect((await seen()).at(-1)).toMatch(/^week k-washing\|[^]*Mon 26[^]*Day 26[^]*Fri 30[^]*Not written yet[^]*Still to come/)
+  await page.getByRole('checkbox', { name: 'Show what happened' }).uncheck()
+  await expect.poll(async () => (await seen()).at(-1)).not.toContain('Day 26')
+})
+
+test('while the keyboard is up, a new entry shows its field above it', async ({ page }) => {
+  // The test browser has no keyboard on the screen, so this stands in for the part an iPhone still shows.
+  await page.addInitScript(() => {
+    const part = Object.assign(new EventTarget(), { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1 })
+    Object.defineProperty(window, 'visualViewport', { value: part })
+  })
+  await page.setViewportSize({ width: 428, height: 926 })
+  await page.goto('/')
+  await page.reload()
+  const keyboard = (height: number, offsetTop: number) => page.evaluate(([height, offsetTop]) => {
+    Object.assign(visualViewport!, { height, offsetTop })
+    visualViewport!.dispatchEvent(new Event('resize'))
+  }, [height, offsetTop])
+  const inSight = async (label: string, top: number, bottom: number) => {
+    const box = await boxOf(page.getByLabel(label))
+    expect(box.y).toBeGreaterThanOrEqual(top)
+    expect(box.y + box.height).toBeLessThanOrEqual(bottom)
+  }
+  await page.getByRole('button', { name: /^Write/ }).click()
+  await expect(page.getByLabel('What happened?')).toBeFocused()
+  await keyboard(500, 180)
+  await inSight('What happened?', 180, 680)
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 })
+  await shot(page, 'keyboard')
+  await keyboard(926, 0)
+  const sheet = (await page.getByRole('dialog').boundingBox())!
+  expect(Math.round(sheet.y + sheet.height)).toBe(926)
+  await page.getByLabel('What happened?').fill('Walked home')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('dialog')).toHaveCount(0)
+
+  // The same when changing an entry, where the date must stay as wide as the other fields.
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const [title, day] = await Promise.all(['Title', 'Day'].map((name) => boxOf(page.getByLabel(name, { exact: true }))))
+  expect([day.x, day.width]).toEqual([title.x, title.width])
+  await page.getByRole('dialog').getByLabel('Words', { exact: true }).focus()
+  await keyboard(420, 0)
+  await inSight('Words', 0, 420)
+  await keyboard(926, 0)
+  await page.getByRole('dialog').getByLabel('Day', { exact: true }).scrollIntoViewIfNeeded()
+  await shot(page, 'day-field')
+})
+
+test('edit and delete are icons only, and easy to tap', async ({ page }) => {
+  await page.goto('/')
+  await write(page, 'Walked home')
+  for (const name of ['Edit', 'Delete']) {
+    const button = page.locator('.entry').getByRole('button', { name, exact: true })
+    await expect(button).toHaveText('')
+    await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const box = await boxOf(button)
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+  }
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await shot(page, 'icons')
 })
 
 test.describe('with animations on', () => {

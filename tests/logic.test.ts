@@ -1,3 +1,4 @@
+import { threeWords, wordEach } from '../src/scene/words.js'
 import { describe, expect, it } from 'vitest'
 import { align } from '../src/align.js'
 import { dayKey, isDayKey, moveMonth } from '../src/dates.js'
@@ -59,7 +60,7 @@ describe('reading an AI answer', () => {
     expect(scene).toEqual({ ...plain, things: ['cat', 'dog', 'cup'] })
   })
   it('asks for the summary before the picture, and says what each choice draws', () => {
-    expect(Object.keys(SCHEMA.properties)).toEqual(['summary', 'title', 'sky', 'weather', 'place', 'things', 'mood', 'draw'])
+    expect(Object.keys(SCHEMA.properties)).toEqual(['summary', 'title', 'words', 'sky', 'weather', 'place', 'things', 'mood', 'draw'])
     expect(SCHEMA.required).toEqual(Object.keys(SCHEMA.properties))
     expect(SYSTEM).toContain('meal (eating)')
     expect(SYSTEM).toContain('dumbbell (exercise)')
@@ -76,6 +77,19 @@ describe('reading an AI answer', () => {
   it('keeps a short summary of the day, and works without one', () => {
     expect(readDescription('{"title":"Hi","summary":" I cooked.\\n Then I slept. "}', plain).summary).toBe('I cooked. Then I slept.')
     expect(readDescription('{"title":"Hi","summary":7}', plain).summary).toBe('')
+  })
+  it('tells the day in at most three words', () => {
+    const wordsOf = (words: unknown) => readDescription(JSON.stringify({ title: 'Hi', words }), plain).words
+    expect(wordsOf('"Swam with friends."')).toBe('Swam with friends')
+    expect(wordsOf('I went to the beach with my best friends')).toBe('Went beach best')
+    expect([wordsOf(7), wordsOf(undefined)]).toEqual(['', ''])
+    expect(threeWords('Nagluto ako ng adobo kasama si Mama')).toBe('Nagluto adobo Mama')
+    expect(threeWords('It was me')).toBe('It was me')
+    expect(threeWords('<b>!!</b> 🎉')).toBe('B b')
+    expect(threeWords('')).toBe('')
+    expect(threeWords('x'.repeat(200)).length).toBeLessThanOrEqual(40)
+    expect(wordEach(['Cooked rice', 'Read a book', 'Walked the dog', 'Slept'])).toBe('Cooked, read, walked')
+    expect(wordEach(['Read a book', 'Read again'])).toBe('Read')
   })
   it('refuses an answer with no title', () => {
     expect(() => readDescription('{"title":"  "}', plain)).toThrow()

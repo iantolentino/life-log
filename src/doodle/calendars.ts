@@ -8,6 +8,14 @@ import { seedOf } from '../seed.js'
 import { ink, shaky } from './pen.js'
 
 export type Cell = { key: string; day: number; scene: Scene | null; favorite: boolean; today: boolean; future: boolean }
+/** One cell for each day of a month. */
+export function monthCells(month: string, scenes: Map<string, Scene>, hearts: Set<string>, today: string): Cell[] {
+  const [year, number] = month.split('-').map(Number)
+  return Array.from({ length: new Date(year, number, 0).getDate() }, (_, i): Cell => {
+    const key = `${month}-${String(i + 1).padStart(2, '0')}`
+    return { key, day: i + 1, scene: scenes.get(key) ?? null, favorite: hearts.has(key), today: key === today, future: key > today }
+  })
+}
 type Child = Node | string | null | false
 type Make = { full: Cell[]; all: Cell[]; blanks: number; who: Character; tap: (cell: Cell, kind: string, ...kids: Child[]) => HTMLElement; pic: (cell: Cell, size?: 's' | 'm' | 'l', alone?: boolean) => SVGElement }
 

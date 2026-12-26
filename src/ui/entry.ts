@@ -45,8 +45,8 @@ export function entryCard(entry: Entry) {
     entry.text ? words : null,
     entry.feel ? h('p', { class: 'tags' }, ...feelWords(entry.feel).map((w) => h('span', {}, w))) : null,
     h('div', { class: 'row end' },
-      h('button', { class: 'pill cancel', type: 'button', onClick: () => editSheet(entry) }, icon('pen'), 'Edit'),
-      h('button', { class: 'pill delete', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
+      h('button', { class: 'quiet round', type: 'button', 'aria-label': 'Edit', title: 'Edit', onClick: () => editSheet(entry) }, icon('pen')),
+      h('button', { class: 'quiet round bin', type: 'button', 'aria-label': 'Delete', title: 'Delete', onClick: remove }, icon('bin'))))
 }
 
 function voicePlayer(entry: Entry, times: (number | null)[], spans: (HTMLElement | null)[], words: HTMLElement) {
