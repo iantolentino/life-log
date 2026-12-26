@@ -152,6 +152,8 @@ textarea { resize: vertical; }
 /* Something small at the end of a field: the eye of a password, the tick of an email */
 .inside { position: relative; font-weight: 400; }
 .inside input { padding-right: 3rem; }
+/* Edge draws an eye of its own. One is enough. */
+.inside input::-ms-reveal { display: none; }
 .inside > .round, .inside > .ok { position: absolute; right: 0.125rem; top: 0.125rem; width: 2.625rem; height: 2.625rem; min-height: 0; display: grid; place-items: center; color: var(--soft); }
 .inside > .ok { color: var(--save); pointer-events: none; }
 .field small:empty { display: none; }

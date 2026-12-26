@@ -113,15 +113,15 @@ export async function onlineView(): Promise<View> {
 const field = (label: string, input: HTMLElement, hint?: string) => h('label', { class: 'field' }, h('span', {}, label), input, hint ? h('small', {}, hint) : null)
 
 let fields = 0
-/** A password with an eye that shows what was typed. */
+/** A password with one eye: closed while it is hidden, open while it shows. */
 function secretField(label: string, input: HTMLInputElement, hint?: string) {
   input.id = `secret-${++fields}`
-  const eye = h('button', { class: 'round', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false' }, icon('eye'))
+  const eye = h('button', { class: 'round', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false' }, icon('closed'))
   eye.addEventListener('click', () => {
     const show = input.type === 'password'
     input.type = show ? 'text' : 'password'
     eye.setAttribute('aria-pressed', String(show))
-    eye.replaceChildren(icon(show ? 'hide' : 'eye'))
+    eye.replaceChildren(icon(show ? 'eye' : 'closed'))
     input.focus()
   })
   if (hint) input.setAttribute('aria-describedby', `${input.id}-hint`)

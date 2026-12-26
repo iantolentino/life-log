@@ -80,6 +80,8 @@ function wayTo(to: Place): 'on' | 'back' {
 
 /** The old page leaves on one side while the new one comes in from the other. The tab bar stays put. */
 function slide(way: 'on' | 'back', change: () => void) {
+  // Quick taps: only one old page leaves at a time.
+  document.querySelector('.passing')?.remove()
   const { top, left, width } = page.getBoundingClientRect()
   const old = page.cloneNode(true) as HTMLElement
   old.classList.add('passing')
