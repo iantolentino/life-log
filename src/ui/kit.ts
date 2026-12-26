@@ -49,9 +49,10 @@ export const rowLink = (label: string, value: string, href: string) =>
   h('a', { class: 'item', href }, h('span', {}, label), h('span', { class: 'value' }, value), icon('next'))
 
 /** Two or three choices side by side, such as Light and Dark. */
+/** A choice between a few things side by side. One with a picture shows only the picture. */
 export const segments = <T extends string>(name: string, options: [T, string, Node?][], chosen: T, pick: (value: T) => unknown) =>
   h('div', { class: 'segments', role: 'radiogroup', 'aria-label': name }, ...options.map(([value, label, picture]) =>
-    h('label', {}, h('input', { type: 'radio', name, value, checked: value === chosen, onChange: () => pick(value) }), h('span', {}, picture ?? null, label))))
+    h('label', {}, h('input', { type: 'radio', name, value, checked: value === chosen, 'aria-label': label, onChange: () => pick(value) }), h('span', {}, picture ?? label))))
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 

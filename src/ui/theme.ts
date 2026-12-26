@@ -1,31 +1,28 @@
-import { cleanLook, FIRST_LOOK, shades, type Colors, type Look } from '../doodle/look.js'
+import { cleanLook, shades, type Colors, type Look } from '../doodle/look.js'
 import { getSettings, saveSettings } from '../db.js'
 
 const night = matchMedia('(prefers-color-scheme: dark)')
 const THEME = 'lifelog-theme'
 export type Theme = 'light' | 'dark'
-/** Kept per phone, outside the diary, so the sign-in page has it too. Until the user picks, it is the phone's own. */
-export function theme(): Theme {
-  const saved = localStorage.getItem(THEME)
-  return saved === 'light' || saved === 'dark' ? saved : night.matches ? 'dark' : 'light'
-}
-export function changeTheme(to: Theme) {
-  localStorage.setItem(THEME, to)
-  apply()
-}
-let current: Look = FIRST_LOOK
+// The choice belongs to the account. This copy only avoids a flash of the other one while the diary opens.
+const lastTheme = localStorage.getItem(THEME)
+let current: Look = cleanLook({ theme: lastTheme })
+/** Until the user picks, it is the phone's own. */
+export const theme = (): Theme => current.theme ?? (night.matches ? 'dark' : 'light')
 export const look = () => current
 
 /** Puts one palette on part of a page, such as a card in the design picker. */
 export function paint(el: HTMLElement, colors: Colors) {
-  for (const [name, value] of Object.entries(shades(colors, theme() === 'dark').vars)) el.style.setProperty(name, value)
+  for (const [name, value] of Object.entries(shades(colors, theme() === 'dark', current.font).vars)) el.style.setProperty(name, value)
   return el
 }
 
 function apply() {
   const root = document.documentElement
-  const { paper, size, block } = shades(current.colors, theme() === 'dark')
+  const { paper, size, block } = shades(current.colors, theme() === 'dark', current.font)
   root.style.colorScheme = theme()
+  if (current.theme) localStorage.setItem(THEME, current.theme)
+  else localStorage.removeItem(THEME)
   paint(root, current.colors)
   root.style.fontSize = `${size * 100}%`
   root.classList.toggle('block', block)

@@ -22,7 +22,8 @@ describe('what gets drawn', () => {
 describe('designs', () => {
   it('falls back to the first design when the saved one is unknown', () => {
     expect(cleanLook(undefined)).toEqual(FIRST_LOOK)
-    expect(cleanLook({ calendar: 'toString', character: 'cat', colors: 7 })).toEqual(FIRST_LOOK)
+    expect(cleanLook({ calendar: 'toString', character: 'cat', colors: 7, font: 'constructor', theme: 'pink' })).toEqual(FIRST_LOOK)
+    expect(cleanLook({ font: 'caveat', theme: 'dark' })).toMatchObject({ font: 'caveat', theme: 'dark' })
   })
   it('looks different in light and dark, whatever the colors', () => {
     for (const key of Object.keys(PALETTES) as Colors[]) expect(shades(key, true).paper, key).not.toBe(shades(key, false).paper)

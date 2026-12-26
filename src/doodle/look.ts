@@ -13,14 +13,19 @@ export const CALENDARS = {
 export type Character = keyof typeof CHARACTERS
 export type Calendar = keyof typeof CALENDARS
 
-const FONTS = {
+export const FONTS = {
   kalam: ["Kalam, cursive", 1], hand: ["'Patrick Hand', cursive", 1.06], gaegu: ['Gaegu, cursive', 1.08], caveat: ['Caveat, cursive', 1.18],
   plain: ['Figtree, system-ui, sans-serif', 1], shantell: ["'Shantell Sans', sans-serif", 0.97],
 } as const
 
+export type Font = keyof typeof FONTS
+export const FONT_NAMES: Record<Font | 'auto', string> = {
+  auto: 'Goes with the colors', kalam: 'Neat pen', hand: 'Printed by hand', gaegu: 'Childhood notebook', caveat: 'Quick note', shantell: 'Marker', plain: 'Plain letters',
+}
+
 export type Palette = {
   name: string; paper: string; ink: string; accent: string; alt: string; skin: string; wash: string
-  font: keyof typeof FONTS
+  font: Font
   /** The day's picture sits on a block of color. */
   block?: boolean
   tints?: string[]
@@ -48,10 +53,11 @@ export const PALETTES = {
 } satisfies Record<string, Palette>
 
 export type Colors = keyof typeof PALETTES
-export type Look = { calendar: Calendar; character: Character; colors: Colors }
+/** Kept with each account, so two people on one phone each have their own. */
+export type Look = { calendar: Calendar; character: Character; colors: Colors; font: Font | 'auto'; /** Null follows the phone. */ theme: 'light' | 'dark' | null }
 
 /** The ready-made designs. The first one is what a new diary starts with. */
-export const DESIGNS: (Look & { name: string })[] = [
+export const DESIGNS: (Pick<Look, 'calendar' | 'character' | 'colors'> & { name: string })[] = [
   { name: 'Clothesline', calendar: 'washing', character: 'cat', colors: 'sky' },
   { name: 'The Whole Gang', calendar: 'crowd', character: 'all', colors: 'honey' },
   { name: 'Apartment', calendar: 'house', character: 'bighead', colors: 'brick' },
@@ -70,12 +76,13 @@ export const DESIGNS: (Look & { name: string })[] = [
   { name: 'Small Planet', calendar: 'planet', character: 'sprout', colors: 'space' },
 ]
 
-export const FIRST_LOOK: Look = { calendar: 'washing', character: 'cat', colors: 'sky' }
+export const FIRST_LOOK: Look = { calendar: 'washing', character: 'cat', colors: 'sky', font: 'auto', theme: null }
 
 export function cleanLook(value: unknown): Look {
   const v = (value ?? {}) as Partial<Record<keyof Look, unknown>>
   const known = <T extends object>(list: T, key: unknown, other: keyof T) => (typeof key === 'string' && Object.hasOwn(list, key) ? (key as keyof T) : other)
-  return { calendar: known(CALENDARS, v.calendar, 'washing'), character: known(CHARACTERS, v.character, 'cat'), colors: known(PALETTES, v.colors, 'sky') }
+  return { calendar: known(CALENDARS, v.calendar, 'washing'), character: known(CHARACTERS, v.character, 'cat'), colors: known(PALETTES, v.colors, 'sky'),
+    font: known(FONT_NAMES, v.font, 'auto'), theme: v.theme === 'light' || v.theme === 'dark' ? v.theme : null }
 }
 
 export const designOf = (look: Look) => DESIGNS.find((d) => d.calendar === look.calendar && d.character === look.character && d.colors === look.colors)
@@ -95,7 +102,7 @@ export const contrast = (a: string, b: string) => {
 }
 
 /** The colors for one palette. At night, dark paper with light lines, like chalk. */
-export function shades(key: Colors, night: boolean) {
+export function shades(key: Colors, night: boolean, letters: Look['font'] = 'auto') {
   const p: Palette = PALETTES[key]
   const tints = p.tints ?? PASTEL
   const isDark = light(p.paper) < 0.2
@@ -106,7 +113,7 @@ export function shades(key: Colors, night: boolean) {
   const darkPage = night || isDark
   const danger = darkPage ? '#ffb3aa' : '#a3261f'
   const ink = flip ? mix(p.paper, '#e8e8e4', 0.4) : p.ink
-  const [font, size] = FONTS[p.font]
+  const [font, size] = FONTS[letters === 'auto' ? p.font : letters]
   return {
     paper, ink, size, block: Boolean(p.block),
     vars: {

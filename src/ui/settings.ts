@@ -8,14 +8,14 @@ import { h } from '../dom.js'
 import { ACT_NAMES, sceneFor } from '../doodle/acts.js'
 import { calendar, type Cell } from '../doodle/calendars.js'
 import { doodle } from '../doodle/draw.js'
-import { CALENDARS, CHARACTERS, DESIGNS, PALETTES, designOf, type Calendar, type Character, type Colors } from '../doodle/look.js'
+import { CALENDARS, CHARACTERS, DESIGNS, FONTS, FONT_NAMES, PALETTES, designOf, type Calendar, type Character, type Colors, type Font, type Look } from '../doodle/look.js'
 import { MOODS, type Scene } from '../scene/parts.js'
 import { signOut, syncStatus } from '../sync.js'
 import type { Settings } from '../types.js'
 import { accountsView, askSignOut, onlineView, passwordView, signInView } from './account.js'
 import { actionButton, confirmSheet, group, icon, openSheet, rowLink, segments, toast } from './kit.js'
 import { refreshApp } from './refresh.js'
-import { changeLook, changeTheme, loadLook, look, paint, theme } from './theme.js'
+import { changeLook, loadLook, look, paint, theme } from './theme.js'
 import { lostView, type View } from './views.js'
 
 type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
@@ -65,7 +65,6 @@ async function main(): Promise<View> {
       backupHint(settings.lastBackupAt, count),
       h('a', { class: 'group design-row', href: '#/settings/design' }, h('span', { class: 'thumb' }, doodle(CUP, 'settings', { who: look().character })),
         h('span', { class: 'row-text' }, h('strong', {}, 'Design'), h('span', { class: 'hint' }, designOf(look())?.name ?? 'Your own mix')), icon('next')),
-      h('div', { class: 'group item' }, h('span', {}, 'Theme'), segments('Theme', [['light', 'Light', icon('sun')], ['dark', 'Dark', icon('moon')]], theme(), changeTheme)),
       group('Writing down your voice',
         rowLink('AI key', ready.length ? ready.map((x) => x.label).join(', ') : 'Not added yet', '#/settings/keys'),
         rowLink('Language you speak', LANGUAGES[settings.language], '#/settings/language')),
@@ -93,7 +92,7 @@ function designView(): View {
     const now = look()
     sample.replaceChildren(sampleCalendar())
     mixRows.replaceChildren(group('Change one part',
-      rowLink('Drawing', CHARACTERS[now.character], '#/settings/drawing'), rowLink('Calendar', CALENDARS[now.calendar], '#/settings/calendar'), rowLink('Colors and lettering', PALETTES[now.colors].name, '#/settings/colors')))
+      rowLink('Drawing', CHARACTERS[now.character], '#/settings/drawing'), rowLink('Calendar', CALENDARS[now.calendar], '#/settings/calendar'), rowLink('Colors', PALETTES[now.colors].name, '#/settings/colors'), rowLink('Font', FONT_NAMES[now.font], '#/settings/font')))
   }
   for (const d of DESIGNS) {
     const input = h('input', { type: 'radio', name: 'design', checked: designOf(look()) === d, 'aria-label': d.name })
@@ -106,7 +105,11 @@ function designView(): View {
   show()
   return {
     title: 'Design', tab: 'settings', back: HOME,
-    nodes: [sample, mixRows, h('section', { class: 'section' }, h('h2', {}, 'Ready-made designs'), cards), note('Changing the design never changes your entries.')],
+    tools: [segments('Theme', [['light', 'Light', icon('sun')], ['dark', 'Dark', icon('moon')]], theme(), async (to) => {
+      await changeLook({ theme: to })
+      for (const [i, card] of [...cards.children].entries()) paint(card as HTMLElement, DESIGNS[i].colors)
+    })],
+    nodes: [sample, mixRows, h('section', { class: 'section' }, h('h2', {}, 'Ready-made designs'), cards), note('This design is only for your account. Changing it never changes your entries.')],
   }
 }
 
@@ -142,7 +145,21 @@ function colorsView(): View {
     [key, PALETTES[key].name, paint(h('span', { class: 'dots' }, h('i', { class: 'd1' }), h('i', { class: 'd2' }), h('i', { class: 'd3' })), key)])
   return {
     title: 'Colors', tab: 'settings', back: DESIGN,
-    nodes: [sample, ticks('Colors', options, look().colors, (value) => changeLook({ colors: value })), note('Light and Dark are in Settings, and work with every color.')],
+    nodes: [sample, ticks('Colors', options, look().colors, (value) => changeLook({ colors: value })), note('Light and dark are at the top of Design, and work with every color.')],
+  }
+}
+
+function fontView(): View {
+  const sample = h('div', { class: 'note stay' }, h('strong', {}, 'A sunny day at the beach'), h('p', {}, 'We swam, ate mangoes and talked until 9:30.'))
+  const options = (Object.keys(FONT_NAMES) as Look['font'][]).map((key): [Look['font'], string, Node] => {
+    return [key, FONT_NAMES[key], h('span', { class: 'letters', 'aria-hidden': 'true' }, 'Aa')]
+  })
+  const list = ticks('Font', options, look().font, (value) => changeLook({ font: value }))
+  // Every name is shown in its own font.
+  for (const [i, row] of [...list.children].entries()) (row as HTMLElement).style.fontFamily = FONTS[options[i][0] === 'auto' ? PALETTES[look().colors].font : (options[i][0] as Font)][0]
+  return {
+    title: 'Font', tab: 'settings', back: DESIGN,
+    nodes: [sample, list],
   }
 }
 
@@ -302,6 +319,7 @@ export async function settingsView(page = ''): Promise<View> {
   if (page === 'drawing') return drawingView()
   if (page === 'calendar') return calendarView()
   if (page === 'colors') return colorsView()
+  if (page === 'font') return fontView()
   if (page === 'saved') return savedView()
   if (page === 'privacy') return privacyView()
   if (page === 'accounts') return accountsView()

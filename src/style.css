@@ -96,7 +96,8 @@ h1:focus-visible { outline: none; }
 .segments :checked + span { background: var(--ink); color: var(--paper); font-weight: 700; }
 .segments :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 .group.item { border-radius: 1rem; }
-.item > .segments { flex: none; }
+.tools > .segments { width: 7rem; }
+.letters { margin-left: auto; font-size: 1.25rem; line-height: 1; }
 
 .steps { padding-left: 1.5rem; display: grid; gap: 0.375rem; }
 

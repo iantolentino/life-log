@@ -8,7 +8,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **Feelings:** weather, mood and emotions can be picked while writing or editing. All optional. A choice wins over the AI (`src/scene/feel.ts`).
 - **Accounts:** Settings, Accounts. Each account has its own storage on the phone (`src/accounts.ts`). Switching reloads the page. There is no password between accounts on one phone, and the app says so.
 - **Online copy:** Settings, Online copy. Words, moods and doodles are copied to Postgres. Recordings are not. `src/sync.ts` sends changes when it can, `server/diary.ts` keeps the latest change of each entry.
-- **New look (0.5, 2026-12-26):** Light or Dark in Settings (`theme()` in `src/ui/theme.ts`, kept per phone), green save / gray cancel / red delete buttons, past 6 days on Today, share the week or month as a picture (`src/ui/share.ts`, drawn on a canvas, titles only if switched on), pages slide by direction (`slide` in `src/main.ts`), sheets rise from below, a clear sign-out question.
+- **New look (0.5, 2026-12-26):** light or dark at the top of Design, and Font inside Design. Both are part of `Look`, so each account has its own. `localStorage` only keeps the last theme, to avoid a flash while opening, green save / gray cancel / red delete buttons, past 6 days on Today, share the week or month as a picture (`src/ui/share.ts`, drawn on a canvas, titles only if switched on), pages slide by direction (`slide` in `src/main.ts`), sheets rise from below, a clear sign-out question.
 - **Local copy for the user:** `LOCAL_DB=.local-db npx vite preview --port 4180`. `LOCAL_DB` keeps its accounts after a restart. The folder is not in git.
 - **Log in page:** Register and Forgot password below, an eye to show the password, and an email check with "Did you mean" (`src/email.ts`).
 - **Several logs in one day:** the AI reads them all, writes one short summary and picks one doodle (`src/ai/prompt.ts`). The summary stays on the phone that made it (`Day.summary`), because the database has no place for it. It is shown only while it matches the words (`wordsOf`). Without a key the titles are joined instead.
@@ -23,6 +23,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 
 1. **Shared AI key**: built and tested, not live. It is in `git stash` ("key sharing, waiting for the user's yes"). The user said not to change anything in the database, and it needs one new table (`shared_keys`) and a `KEY_SECRET` in Vercel. Do not push it before the user says yes. Every push to `main` runs new files in `server/migrations` on the live database.
 2. The partner's account.
+3. A design picked on one device is not copied to the user's other devices. That would need a place in the database.
 
 The user has an account in the live database since 2026-12-26. Never change or delete its data.
 
