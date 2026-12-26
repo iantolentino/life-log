@@ -1,5 +1,5 @@
-import { account, accounts, changeAccount } from './accounts.js'
-import { changesCopied, countChanges, countEntries, getSync, nextChanges, noteEverything, onChange, setSync, takeIn, tidyDays, type Change } from './db.js'
+import { account, accounts, addAccount, changeAccount, openAccount, storageName } from './accounts.js'
+import { changesCopied, countChanges, countEntries, getSync, giveSync, nextChanges, noteEverything, onChange, setSync, takeIn, tidyDays, type Change, type SyncState } from './db.js'
 import { whenOf } from './ai/process.js'
 import { MAX_ITEMS, readDayRecord, readEntryRecord, type Batch, type DayRecord, type EntryRecord } from './records.js'
 import { withFeel } from './scene/feel.js'
@@ -55,6 +55,10 @@ async function nextBatch() {
 async function run() {
   let state = await getSync()
   if (!state || state.problem === 'signed-out') return
+  if (state.fresh) {
+    await noteEverything()
+    state = { ...state, fresh: false }
+  }
   let any = false
   for (let more = true; more; ) {
     const { batch, sent } = await nextBatch()
@@ -126,14 +130,29 @@ export const inWords = (error: unknown) => WORDS[error instanceof OnlineError ? 
 export type SignIn = { do: 'signin' | 'create' | 'reset'; email: string; password: string; code?: string }
 
 /** Another account on this phone that is signed in can vouch for a new one, so the setup code is needed only once. */
-export const canVouch = () => accounts().find((a) => a.online)?.online
+export const canVouch = () => accounts().find((a) => a.online && a.id !== account().id)?.online
 
-export async function signIn(details: SignIn) {
-  const { status, body } = await ask('/api/account', details, account().online ?? canVouch())
+/** Nothing in the app opens before this is false. It needs no internet, so a signed-in phone also opens offline. */
+export async function mustSignIn() {
+  const state = account().online ? await getSync() : undefined
+  return !state || state.problem === 'signed-out'
+}
+
+/** `apart` puts the diary beside the one that is open, instead of joining the two. */
+export async function signIn(details: SignIn, apart = false) {
+  const { status, body } = await ask('/api/account', details, canVouch())
   if (status !== 200) throw new OnlineError(String(body.error))
+  const state: SyncState = { account: String(body.id), since: 0, copiedAt: null, problem: null }
+  const online = { online: String(body.id), email: String(body.email) }
+  if (apart) {
+    const own = accounts().find((a) => a.email === online.email) ?? addAccount(online.email.split('@')[0])
+    await giveSync(storageName(own.id), { ...state, fresh: true })
+    changeAccount(online, own.id)
+    return openAccount(own.id)
+  }
   await noteEverything()
-  await setSync({ account: String(body.id), since: 0, copiedAt: null, problem: null })
-  changeAccount({ online: String(body.id), email: String(body.email) })
+  await setSync(state)
+  changeAccount(online)
   void sync()
 }
 

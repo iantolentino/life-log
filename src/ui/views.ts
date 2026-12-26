@@ -11,7 +11,7 @@ import { entryCard, entryRow } from './entry.js'
 import { actionButton, icon } from './kit.js'
 import { look } from './theme.js'
 
-export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** On a tablet, the first part sits beside the rest. */ split?: number }
+export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** On a tablet, the first part sits beside the rest. */ split?: number; /** The sign-in pages: no tabs, nothing else to open. */ door?: boolean }
 
 const thumb = async (day: string) => {
   const found = await getDay(day)
@@ -24,6 +24,8 @@ const installed = matchMedia('(display-mode: standalone)').matches || (navigator
 const installHint = () => h('aside', { class: 'note' },
   h('strong', {}, 'Add Lifelog to your Home Screen first'),
   h('p', {}, 'Tap the Share button, then “Add to Home Screen”, and open it from there. Your iPhone keeps a separate diary for Safari, so entries made here will not show up in the app.'))
+
+export const safariHint = () => (onIphone && !installed ? installHint() : null)
 
 async function backupHint() {
   const { lastBackupAt } = await getSettings()
@@ -42,7 +44,7 @@ export async function todayView(): Promise<View> {
     title: 'Today', tab: 'today', split: 5,
     nodes: [
       h('p', { class: 'date' }, longDay(today)),
-      onIphone && !installed && installHint(),
+      safariHint(),
       day ? h('a', { class: 'stage', href: `#/day/${today}`, 'aria-label': 'Open today' }, doodle(day.scene, today, { who, size: 'l', moving: true, label: true }))
         : h('div', { class: 'stage' }, doodle(pickScene('', new Date()), today, { who, size: 'l', moving: true, alone: true })),
       !entries.length && h('p', { class: 'lead' }, 'How was your day? Tap the microphone and talk. A doodle of your day appears here.'),

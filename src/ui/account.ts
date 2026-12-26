@@ -2,9 +2,9 @@ import { account, accounts, addAccount, changeAccount, openAccount, storageName 
 import { clock, dayKey, longDay } from '../dates.js'
 import { countEntries, getSettings, giveSettings } from '../db.js'
 import { h } from '../dom.js'
-import { canVouch, changePassword, inWords, onSync, removeOnline, signIn, signOut, sync, syncStatus, type SignIn } from '../sync.js'
-import { actionButton, confirmSheet, group, icon, openSheet, rowLink, toast } from './kit.js'
-import type { View } from './views.js'
+import { canVouch, changePassword, inWords, OnlineError, onSync, removeOnline, signIn, signOut, sync, syncStatus, type SignIn } from '../sync.js'
+import { actionButton, confirmSheet, icon, openSheet, rowLink, toast } from './kit.js'
+import { safariHint, type View } from './views.js'
 
 const HOME = { href: '#/settings', label: 'Settings' }
 const ONLINE = { href: '#/settings/online', label: 'Online copy' }
@@ -50,24 +50,13 @@ export function accountsView(): View {
     nodes: [
       list,
       h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: add }, 'Add account'), h('button', { class: 'item', type: 'button', onClick: rename }, `Rename ${now.name}`)),
-      note('Each account has its own diary, design and backup. Tap a name to open it.'),
-      note('Anyone who can unlock this phone can open every account on it.'),
+      note('Each account has its own email, password, diary, design and backup. Tap a name to open it.'),
+      note('Anyone who can unlock this phone can open the accounts that are signed in on it.'),
     ],
   }
 }
 
 export async function onlineView(): Promise<View> {
-  const me = account()
-  if (!me.online) {
-    return {
-      title: 'Online copy', tab: 'settings', back: HOME,
-      nodes: [
-        h('p', {}, 'Keep a copy of your words in a private online database. If you lose this phone, sign in on a new one to get them back.'),
-        group('', rowLink('Create an account', '', '#/settings/create'), rowLink('Sign in', '', '#/settings/signin')),
-        note('Recordings are not copied. They stay on this phone, so keep saving backups for those.'),
-      ],
-    }
-  }
   const box = h('div', { class: 'stack' })
   const show = async () => {
     const now = await syncStatus()
@@ -76,7 +65,7 @@ export async function onlineView(): Promise<View> {
     box.replaceChildren(
       h('p', { role: 'status' }, now.long),
       h('div', { class: 'group' }, fact('Signed in as', account().email ?? ''), fact('Last copied', when), fact('Changes waiting', String(now.waiting))),
-      now.short === 'Sign in again' ? h('a', { class: 'main button', href: '#/settings/signin' }, 'Sign in again') : actionButton('Copy now', 'Copying…', async () => {
+      actionButton('Copy now', 'Copying…', async () => {
         if (!navigator.onLine) return toast('You are offline. Copying starts again by itself.')
         await sync()
       }))
@@ -85,17 +74,17 @@ export async function onlineView(): Promise<View> {
   const stop = onSync(() => (box.isConnected || !location.hash.endsWith('/online') ? void (box.isConnected ? show() : stop()) : undefined))
   const leave = async () => {
     const waiting = (await syncStatus()).waiting
-    if (!(await confirmSheet('Sign out?', `Your diary stays on this phone, but new words are no longer copied.${waiting ? ' Some changes are not copied yet.' : ''}`, 'Sign out', 'Stay'))) return
+    if (!(await confirmSheet('Sign out?', `You need the internet, your email and your password to open the diary again.${waiting ? ' Some changes are not copied yet. They stay on this phone.' : ''}`, 'Sign out', 'Stay'))) return
     await signOut()
     toast('Signed out.')
-    location.hash = HOME.href
+    goTo('#/')
   }
   const remove = async () => {
-    if (!(await confirmSheet('Delete the online copy?', 'The online account and all its words are erased for good. The diary on this phone stays.', 'Delete copy'))) return
+    if (!(await confirmSheet('Delete the online copy?', 'The online account and all its words are erased for good. The diary stays on this phone, but it only opens after you create a new account. That needs the setup code.', 'Delete copy'))) return
     try {
       await removeOnline()
       toast('The online copy is deleted.')
-      location.hash = HOME.href
+      goTo('#/')
     } catch (error) {
       toast(inWords(error))
     }
@@ -117,35 +106,59 @@ const FORMS = {
   reset: { title: 'New password', button: 'Save new password', busy: 'Saving…' },
 }
 
-export function signInView(kind: SignIn['do']): View {
+/** The first page for anyone who is not signed in, and the only way in. `door` is false for a signed-in user who forgot the password. */
+export async function signInView(kind: SignIn['do'], door = true): Promise<View> {
+  const count = await countEntries()
   const words = FORMS[kind]
-  const needsCode = kind === 'reset' || (kind === 'create' && !canVouch())
+  let needsCode = kind === 'reset' || (kind === 'create' && !canVouch())
   const email = h('input', { type: 'email', value: account().email ?? '', maxlength: 254, autocomplete: 'username', autocapitalize: 'none', name: 'email' })
   const password = h('input', { type: 'password', maxlength: 200, autocomplete: kind === 'signin' ? 'current-password' : 'new-password', name: 'password' })
   const code = h('input', { type: 'text', maxlength: 60, autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' })
   const error = h('p', { class: 'error', role: 'alert' })
+  const codeField = field('Setup code', code, 'It is in the file setup-code.txt on your computer. It keeps strangers from making accounts.')
+  codeField.hidden = !needsCode
   const submit = actionButton(words.button, words.busy, async () => {
     const wanted = email.value.trim().toLowerCase()
     error.textContent = !wanted ? 'Type your email.' : !password.value ? 'Type your password.' : kind !== 'signin' && password.value.length < MIN ? TOO_SHORT : needsCode && !code.value.trim() ? 'Type the setup code.' : ''
     if (error.textContent) return
-    const count = await countEntries()
-    // Signing in to an account that is not this diary's own would mix two diaries for good.
-    if (kind !== 'create' && count && account().email !== wanted
-      && !(await confirmSheet(`Add this diary to ${wanted}?`, `The ${count === 1 ? 'entry' : `${count} entries`} on this phone will be joined with the diary of ${wanted}. To keep them apart, add an account first and sign in there.`, 'Join them', 'Cancel'))) return
+    // Two people's diaries must never be mixed, so another email gets a diary of its own on this phone.
+    const mine = account().email
+    let apart = mine ? mine !== wanted : accounts().some((a) => a.email === wanted)
+    if (!mine && !apart && count && kind !== 'create') {
+      apart = !(await confirmSheet(`Add this diary to ${wanted}?`, `The ${count === 1 ? 'entry' : `${count} entries`} on this phone can join the diary of ${wanted}, or stay in a diary of their own.`, 'Join them', 'Keep apart'))
+    }
     try {
-      await signIn({ do: kind, email: wanted, password: password.value, ...(needsCode && { code: code.value }) })
-      toast('Signed in. Your words are being copied.')
-      goTo(ONLINE.href)
+      await signIn({ do: kind, email: wanted, password: password.value, ...(needsCode && { code: code.value }) }, apart)
+      if (apart) return
+      toast('You are signed in.')
+      goTo('#/')
     } catch (problem) {
       error.textContent = inWords(problem)
+      // The other account on this phone could not vouch after all, so ask for the code.
+      if (problem instanceof OnlineError && problem.message === 'wrong-code' && !needsCode) {
+        needsCode = true
+        codeField.hidden = false
+        error.textContent = 'Type the setup code to create this account.'
+      }
     }
   })
   submit.setAttribute('type', 'submit')
   const form = h('form', { class: 'stack' }, field('Email', email),
     field(kind === 'signin' ? 'Password' : 'New password', password, kind === 'signin' ? undefined : TOO_SHORT),
-    needsCode ? field('Setup code', code, 'It is in the file setup-code.txt on your computer. It keeps strangers from making accounts.') : null, error, submit)
+    codeField, error, submit)
   form.addEventListener('submit', (event) => event.preventDefault())
-  return { title: words.title, tab: 'settings', back: ONLINE, nodes: [form, kind === 'signin' ? h('div', { class: 'center' }, h('a', { class: 'quiet button', href: '#/settings/reset' }, 'I forgot my password')) : null] }
+  const others = door ? accounts().filter((a) => a.online && a.id !== account().id) : []
+  const link = (label: string, href: string) => h('a', { class: 'quiet button', href }, label)
+  return {
+    title: words.title, tab: 'settings', door, back: !door ? ONLINE : kind === 'signin' ? undefined : { href: '#/', label: 'Sign in' },
+    nodes: [
+      door && kind === 'signin' && safariHint(),
+      door && kind === 'signin' && h('p', {}, count ? `Your ${count === 1 ? 'entry is' : `${count} entries are`} safe on this phone. Sign in to open your diary.` : 'Lifelog is a private voice diary. Sign in to open yours.'),
+      form,
+      kind === 'signin' && h('div', { class: 'center' }, link('Create an account', '#/settings/create'), link('I forgot my password', '#/settings/reset')),
+      ...others.map((a) => h('button', { class: 'plain', type: 'button', onClick: () => openAccount(a.id) }, `Open ${a.name}`)),
+    ],
+  }
 }
 
 export function passwordView(): View {

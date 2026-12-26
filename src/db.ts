@@ -18,7 +18,7 @@ interface Schema extends DBSchema {
 
 /** `n` is new for every change, so a change made while copying is not lost. `gone` is set when the entry was deleted. */
 export type Change = { key: string; n: string; gone?: { day: string; at: string } }
-export type SyncState = { account: string; since: number; copiedAt: string | null; problem: 'signed-out' | 'failed' | null }
+export type SyncState = { account: string; since: number; copiedAt: string | null; problem: 'signed-out' | 'failed' | null; /** Everything on the phone still has to be put on the list of changes. */ fresh?: boolean }
 
 export type DraftPiece = { startedAt: string; type: string; seconds: number; data: ArrayBuffer }
 
@@ -201,6 +201,13 @@ export async function saveSettings(change: Partial<Settings>) {
 export async function giveSettings(name: string, change: Partial<Settings>) {
   const other = await open(name)
   await other.put('settings', { ...DEFAULTS, ...change }, 'main')
+  other.close()
+}
+
+/** Signs in a diary that is not the open one. */
+export async function giveSync(name: string, state: SyncState) {
+  const other = await open(name)
+  await other.put('sync', state, 'main')
   other.close()
 }
 

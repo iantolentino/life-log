@@ -2,7 +2,7 @@ import { codeFits, endSession, hashPassword, noCookie, passwordFits, signedIn, s
 import { database, type Db } from '../server/db.js'
 import { failed, fromThisApp, readJson, reply } from '../server/http.js'
 
-const MAX_ACCOUNTS = 20
+const maxAccounts = () => Number(process.env.MAX_ACCOUNTS) || 20
 const MIN_PASSWORD = 10
 
 /** A new password signs out every phone, then signs this one in again. */
@@ -55,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!codeFits(body.code) && !(body.do === 'create' && me)) return reply(403, { error: 'wrong-code' })
     if (password.length < MIN_PASSWORD) return reply(400, { error: 'short-password' })
     if (body.do === 'create') {
-      const [rows] = await db([`insert into accounts (email, password_hash) select $1, $2 where (select count(*) from accounts) < ${MAX_ACCOUNTS} on conflict (email) do nothing returning id`, [email, await hashPassword(password)]])
+      const [rows] = await db([`insert into accounts (email, password_hash) select $1, $2 where (select count(*) from accounts) < ${maxAccounts()} on conflict (email) do nothing returning id`, [email, await hashPassword(password)]])
       if (!rows.length) return reply(409, { error: 'email-taken' })
       return reply(200, { id: rows[0].id, email }, await startSession(db, String(rows[0].id)))
     }

@@ -22,13 +22,27 @@ async function fakeGroq(page: Page) {
   })
 }
 
+/** Nothing opens before signing in, so every test starts by making an account. */
+async function enter(page: Page, email = `${crypto.randomUUID()}@example.com`) {
+  await page.goto('/#/settings/create')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create an account')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('New password').fill('first password')
+  await page.getByLabel('Setup code').fill('test-code-only-here')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.locator('nav')).toBeVisible({ timeout: 20_000 })
+  return email
+}
+
 const problems: string[] = []
+let email = ''
 test.beforeEach(async ({ page }) => {
   // Each test counts as its own visitor, so the limit on sign-in tries is not shared.
   await page.setExtraHTTPHeaders({ 'x-real-ip': crypto.randomUUID() })
   problems.length = 0
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (m) => m.type() === 'error' && /Content Security|Trusted/i.test(m.text()) && problems.push(m.text()))
+  email = await enter(page)
 })
 test.afterEach(() => expect(problems).toEqual([]))
 
@@ -173,7 +187,9 @@ test('save a backup, delete everything, bring it back', async ({ page }, info) =
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
   await page.getByRole('button', { name: 'Delete everything' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete everything' }).click()
-  await expect(page.getByText('How was your day?')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await enter(page)
+  await expect(page.locator('.entry')).toHaveCount(0)
   await page.goto('/#/settings/backup')
   await page.locator('input[type=file]').setInputFiles(path)
   await expect(page.getByText('1 entry brought back.')).toBeVisible()
@@ -263,7 +279,7 @@ test('a chosen design stays after closing the app, and parts can be mixed', asyn
 
 test('settings pages fit the phone and lead back', async ({ page }) => {
   await page.goto('/')
-  for (const sub of ['accounts', 'online', 'create', 'signin', 'reset', 'design', 'drawing', 'calendar', 'colors', 'keys', 'groqKey', 'googleKey', 'nvidiaKey', 'language', 'backup', 'saved', 'privacy']) {
+  for (const sub of ['accounts', 'online', 'password', 'reset', 'design', 'drawing', 'calendar', 'colors', 'keys', 'groqKey', 'googleKey', 'nvidiaKey', 'language', 'backup', 'saved', 'privacy']) {
     await page.goto(`/#/settings/${sub}`)
     await expect(page.locator('.back-link')).toBeVisible()
     await noSidewaysScroll(page)
@@ -297,7 +313,15 @@ test('a new account has its own empty diary, and the first one stays as it was',
   await page.getByRole('button', { name: 'Add account' }).click()
   await page.getByLabel('Name').fill('Partner')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByText('How was your day?')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open My diary' })).toBeVisible()
+  await expect(page.locator('nav')).toBeHidden()
+  // Someone who is signed in on this phone vouches for the new account, so no setup code is asked.
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page.getByLabel('Setup code')).toBeHidden()
+  await page.getByLabel('Email').fill(`${crypto.randomUUID()}@example.com`)
+  await page.getByLabel('New password').fill('partner password')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('How was your day?')).toBeVisible({ timeout: 15_000 })
   await write(page, 'Only in the second diary')
   await expect(page.locator('.entry')).toHaveCount(1)
   await page.goto('/#/settings/accounts')
@@ -318,32 +342,28 @@ test('a new account has its own empty diary, and the first one stays as it was',
 
 test('words are copied online, reach a second phone, and keep up after losing the internet', async ({ page, browser }) => {
   test.setTimeout(60_000)
-  const email = `${crypto.randomUUID()}@example.com`
   const upToDate = async (p: Page) => {
     await p.goto('/#/settings/online')
     await expect(p.getByText('All your words are copied.')).toBeVisible({ timeout: 10_000 })
   }
   await page.goto('/')
-  await write(page, 'Written before signing in')
+  await write(page, 'Written before the second phone')
   await record(page, 1000)
   await page.getByRole('button', { name: 'Stop and save' }).click()
   await expect(page.locator('.entry')).toHaveCount(2)
-  await page.goto('/#/settings/create')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('New password').fill('first password')
-  await page.getByLabel('Setup code').fill('wrong code')
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByText('That setup code is not right.')).toBeVisible({ timeout: 15_000 })
-  await page.getByLabel('Setup code').fill('test-code-only-here')
-  await page.getByRole('button', { name: 'Create account' }).click()
   await upToDate(page)
   await shot(page, 'online')
+  await page.goto('/#/settings')
+  await expect(page.getByRole('link', { name: `${email} Signed in` })).toBeVisible()
+  await noSidewaysScroll(page)
+  await shot(page, 'settings-in')
 
   const phone2 = await (await browser.newContext({ viewport: { width: 375, height: 760 }, extraHTTPHeaders: { 'x-real-ip': crypto.randomUUID() } })).newPage()
-  await phone2.goto('/#/settings/signin')
+  await phone2.goto('/')
   await phone2.getByLabel('Email').fill(email)
   await phone2.getByLabel('Password').fill('first password')
   await phone2.getByRole('button', { name: 'Sign in' }).click()
+  await expect(phone2.locator('nav')).toBeVisible({ timeout: 15_000 })
   await upToDate(phone2)
   await phone2.goto('/#/')
   await expect(phone2.locator('.entry')).toHaveCount(2)
@@ -385,17 +405,19 @@ test('words are copied online, reach a second phone, and keep up after losing th
   await upToDate(page)
   await phone2.goto('/#/settings/online')
   await phone2.getByRole('button', { name: 'Copy now' }).click()
-  await expect(phone2.getByRole('link', { name: 'Sign in again' })).toBeVisible()
-  await phone2.goto('/#/')
-  await expect(phone2.locator('.entry')).toHaveCount(1)
+  await expect(phone2.getByText('Your entry is safe on this phone.')).toBeVisible()
+  await expect(phone2.locator('nav')).toBeHidden()
+  await phone2.getByLabel('Password').fill('second password')
+  await phone2.getByRole('button', { name: 'Sign in' }).click()
+  await expect(phone2.locator('.entry')).toHaveCount(1, { timeout: 15_000 })
   await phone2.context().close()
 
   // The online copy can be erased while the phone keeps its diary.
   await page.goto('/#/settings/online')
   await page.getByRole('button', { name: 'Delete the online copy' }).click()
   await page.getByRole('button', { name: 'Delete copy' }).click()
-  await expect(page.getByText('The online copy is deleted.')).toBeVisible()
-  await page.goto('/#/')
+  await expect(page.getByText('Your entry is safe on this phone.')).toBeVisible()
+  await enter(page, email)
   await expect(page.locator('.entry')).toHaveCount(1)
 })
 
@@ -422,6 +444,7 @@ for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 
 test('the day, month and year change by themselves at midnight', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 31, 23, 58) })
   await page.goto('/')
+  await page.reload()
   await expect(page.locator('.date')).toHaveText('Thursday, 31 December 2026')
   await write(page, 'Last day of the year')
   await expect(page.locator('.entry')).toHaveCount(1)
@@ -444,7 +467,60 @@ test('the day, month and year change by themselves at midnight', async ({ page }
 test('the calendar moves to the new month when it is left open', async ({ page }) => {
   await page.clock.install({ time: new Date(2027, 0, 31, 23, 58) })
   await page.goto('/#/month')
+  await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('January 2027')
   await page.clock.fastForward('03:00')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('February 2027')
+})
+
+test('nothing opens before signing in, and two people never share a diary by accident', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  const visitor = await (await browser.newContext({ viewport: { width: 375, height: 760 }, extraHTTPHeaders: { 'x-real-ip': crypto.randomUUID() } })).newPage()
+  for (const where of ['/', '/#/month', '/#/find', '/#/settings', '/#/settings/keys', '/#/day/2026-12-01', '/#/nothing']) {
+    await visitor.goto(where)
+    await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Sign in')
+    await expect(visitor.locator('nav')).toBeHidden()
+    await expect(visitor.getByRole('button', { name: 'Talk about today' })).toBeHidden()
+  }
+  await noSidewaysScroll(visitor)
+  await shot(visitor, 'door')
+  await visitor.getByLabel('Email').fill(email)
+  await visitor.getByLabel('Password').fill('not the password')
+  await visitor.getByRole('button', { name: 'Sign in' }).click()
+  await expect(visitor.getByText('That email and password do not match.')).toBeVisible({ timeout: 15_000 })
+  await visitor.getByRole('link', { name: 'Create an account' }).click()
+  await visitor.getByLabel('Email').fill('stranger@example.com')
+  await visitor.getByLabel('New password').fill('a stranger here')
+  await visitor.getByLabel('Setup code').fill('a guess')
+  await shot(visitor, 'door-create')
+  await visitor.getByRole('button', { name: 'Create account' }).click()
+  await expect(visitor.getByText('That setup code is not right.')).toBeVisible({ timeout: 15_000 })
+  await visitor.setViewportSize({ width: 820, height: 1180 })
+  await visitor.goto('/#/')
+  await shot(visitor, 'door-tablet')
+  await visitor.context().close()
+
+  // A second person signs in where the first one signed out.
+  await page.goto('/')
+  await write(page, 'Only for the first person')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  const second = `${crypto.randomUUID()}@example.com`
+  const signOut = async () => {
+    await page.goto('/#/settings/online')
+    await expect(page.getByText('All your words are copied.')).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
+  }
+  await signOut()
+  await enter(page, second)
+  await expect(page.getByText('How was your day?')).toBeVisible()
+  await expect(page.getByText('Only for the first person')).toHaveCount(0)
+  await write(page, 'Only for the second person')
+  await expect(page.locator('.entry')).toHaveCount(1)
+  await signOut()
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('first password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.locator('.entry .words')).toHaveText('Only for the first person', { timeout: 15_000 })
 })

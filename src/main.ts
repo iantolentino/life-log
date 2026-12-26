@@ -18,7 +18,8 @@ import { saveRecording } from './entries.js'
 import { unfinishedRecording } from './recorder.js'
 import { isPlaying, onQuiet, stopPlaying } from './ui/entry.js'
 import { icon, toast } from './ui/kit.js'
-import { startSync } from './sync.js'
+import { mustSignIn, onSync, startSync } from './sync.js'
+import { signInView } from './ui/account.js'
 import { recordSheet } from './ui/record.js'
 import { settingsView } from './ui/settings.js'
 import { loadLook } from './ui/theme.js'
@@ -31,11 +32,14 @@ const main = h('main', {})
 const tab = (name: 'today' | 'month' | 'find' | 'settings', label: string, href: string) => ({ name, el: h('a', { href }, icon(name), h('span', {}, label)) })
 const tabs = [tab('today', 'Today', '#/'), tab('month', 'Calendar', '#/month'), tab('find', 'Find', '#/find'), tab('settings', 'Settings', '#/settings')]
 const talk = h('button', { class: 'talk', type: 'button', 'aria-label': 'Talk about today', onClick: () => recordSheet(() => location.hash.length > 2 && (location.hash = '#/')) }, icon('mic'))
-document.body.prepend(h('div', { class: 'page' }, back, h('div', { class: 'top' }, title, tools), main),
-  h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs[0].el, tabs[1].el, talk, tabs[2].el, tabs[3].el))
+const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs[0].el, tabs[1].el, talk, tabs[2].el, tabs[3].el)
+const page = h('div', { class: 'page' }, back, h('div', { class: 'top' }, title, tools), main)
+nav.hidden = true
+document.body.prepend(page, nav)
 
-function pick(): Promise<View> | View {
+async function pick(): Promise<View> {
   const [, page = '', detail = ''] = location.hash.split('/')
+  if (await mustSignIn()) return signInView(page === 'settings' && (detail === 'create' || detail === 'reset') ? detail : 'signin')
   if (!page) return todayView()
   if (page === 'month' && (!detail || /^\d{4}-(0[1-9]|1[0-2])$/.test(detail))) return monthView(detail && detail <= dayKey().slice(0, 7) ? detail : dayKey().slice(0, 7))
   if (page === 'day') return dayView(detail)
@@ -46,6 +50,7 @@ function pick(): Promise<View> | View {
 
 let round = 0
 let shownDay = dayKey()
+let atDoor = false
 
 async function show(moved: boolean) {
   const mine = ++round
@@ -61,6 +66,8 @@ async function show(moved: boolean) {
   shownDay = dayKey()
   const y = scrollY
   title.textContent = view.title
+  atDoor = nav.hidden = view.door === true
+  page.classList.toggle('door', atDoor)
   document.title = `${view.title} | Lifelog`
   const parts = (from: number, to?: number) => view.nodes.slice(from, to).filter((n): n is Node => Boolean(n))
   main.className = view.split ? 'split' : ''
@@ -82,8 +89,8 @@ async function show(moved: boolean) {
 let late = false
 let soon: ReturnType<typeof setTimeout>
 function refresh() {
-  // These two pages hold what the user is typing, and update themselves.
-  if (/^#\/(find|settings)/.test(location.hash)) return
+  // These pages hold what the user is typing, and update themselves.
+  if (atDoor || /^#\/(find|settings)/.test(location.hash)) return
   if (isPlaying()) {
     late = true
     return
@@ -97,6 +104,10 @@ function newDay() {
 }
 
 onChange(refresh)
+// Signed in, signed out, or the password was changed on another phone.
+onSync(async () => {
+  if (atDoor !== (await mustSignIn())) void show(true)
+})
 onQuiet(() => {
   if (late) {
     late = false

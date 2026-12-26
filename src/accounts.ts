@@ -24,9 +24,9 @@ export const account = () => read().list.find((a) => a.id === opened) ?? FIRST
 /** The first diary keeps the name it had before there were accounts, so old entries stay where they are. */
 export const storageName = (id = opened) => (id ? `kwento-${id}` : 'kwento')
 
-export function changeAccount(change: Partial<Omit<Account, 'id'>>) {
+export function changeAccount(change: Partial<Omit<Account, 'id'>>, id = opened) {
   const saved = read()
-  write({ ...saved, list: saved.list.map((a) => (a.id === opened ? { ...a, ...change } : a)) })
+  write({ ...saved, list: saved.list.map((a) => (a.id === id ? { ...a, ...change } : a)) })
 }
 export function addAccount(name: string): Account {
   const saved = read()

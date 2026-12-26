@@ -60,6 +60,8 @@ async function main(): Promise<View> {
   return {
     title: 'Settings', tab: 'settings',
     nodes: [
+      h('a', { class: 'group who-row', href: '#/settings/online' },
+        h('span', { class: 'row-text' }, h('strong', {}, account().email ?? ''), h('span', { class: 'hint' }, 'Signed in')), icon('next')),
       h('a', { class: 'group design-row', href: '#/settings/design' }, h('span', { class: 'thumb' }, doodle(CUP, 'settings', { who: look().character })),
         h('span', { class: 'row-text' }, h('strong', {}, 'Design'), h('span', { class: 'hint' }, designOf(look())?.name ?? 'Your own mix')), icon('next')),
       group('Writing down your voice',
@@ -265,9 +267,9 @@ async function savedView(): Promise<View> {
 const privacyView = (): View => ({
   title: 'Privacy', tab: 'settings', back: HOME,
   nodes: [
-    h('p', {}, 'Recordings and AI keys stay on this phone. Your words do too, unless you turn on the online copy.'),
+    h('p', {}, 'Recordings and AI keys stay on this phone. Your words are kept on this phone and copied online.'),
     h('p', {}, 'The online copy holds your email, words, moods and doodles in a private database at Neon. Only your password opens it in the app. The owner of the database could read it, and that is you.'),
-    h('p', {}, 'You can delete the online copy at any time in Settings, Online copy.'),
+    h('p', {}, 'Nothing opens before you sign in. After that, this phone stays signed in, so your phone’s own lock protects the diary. You can delete the online copy at any time in Settings, Online copy.'),
     h('p', {}, 'To write down a recording, the app sends it to the service whose key you added. Titles and doodles need only the words.'),
     h('p', {}, 'NVIDIA requests pass through this app’s own web address, which does not keep them.'),
   ],
@@ -282,9 +284,9 @@ export async function settingsView(page = ''): Promise<View> {
   if (page === 'saved') return savedView()
   if (page === 'privacy') return privacyView()
   if (page === 'accounts') return accountsView()
-  if (page === 'online') return onlineView()
-  if (page === 'create' || page === 'signin' || page === 'reset') return signInView(page)
-  if (page === 'password' && account().online) return passwordView()
+  if (page === 'online' || page === 'create' || page === 'signin') return onlineView()
+  if (page === 'reset') return signInView('reset', false)
+  if (page === 'password') return passwordView()
   const settings = await getSettings()
   if (page === 'keys') return keysView(settings)
   if (page === 'language') return languageView(settings)

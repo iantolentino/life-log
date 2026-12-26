@@ -8,13 +8,17 @@ Version 0.3 (2026-12-26): accounts, online copy, feelings, tablets.
 - **Feelings:** weather, mood and emotions can be picked while writing or editing. All optional. A choice wins over the AI (`src/scene/feel.ts`).
 - **Accounts:** Settings, Accounts. Each account has its own storage on the phone (`src/accounts.ts`). Switching reloads the page. There is no password between accounts on one phone, and the app says so.
 - **Online copy:** Settings, Online copy. Words, moods and doodles are copied to Postgres. Recordings are not. `src/sync.ts` sends changes when it can, `server/diary.ts` keeps the latest change of each entry.
+- **Sign-in first (0.4, 2026-12-26):** nothing opens before signing in (`mustSignIn` in `src/sync.ts`, checked in `src/main.ts`). A signed-in phone stays signed in and opens offline. Another email on the same phone always gets its own diary.
+- **Midnight:** the page moves to the new day, month and year by itself. New entries always use the phone's own date.
 - **Tablets:** from 46rem wide, tabs on the left and the doodle beside the words.
 - Do not go back to one set of small icons drawn with different pens (prototypes 1 to 16). The user was not satisfied with it.
 
 ## Next
 
-1. The user creates their own online account in the app (Settings, Online copy), then one for their partner. The code is in `setup-code.txt` on their computer.
-2. Check that the first real copy arrives: Settings, Online copy should say "All your words are copied."
+1. **Shared AI key**: built and tested, not live. It is in `git stash` ("key sharing, waiting for the user's yes"). The user said not to change anything in the database, and it needs one new table (`shared_keys`) and a `KEY_SECRET` in Vercel. Do not push it before the user says yes. Every push to `main` runs new files in `server/migrations` on the live database.
+2. The partner's account.
+
+The user has an account in the live database since 2026-12-26. Never change or delete its data.
 
 Done on 2026-12-26: Neon connected to `kwento-diary`, `SETUP_CODE_HASH` set for Production, tables created by the deploy. A new setup code needs a new hash there and a redeploy.
 
@@ -35,6 +39,7 @@ An email when the password changes was asked for as optional. It needs an email 
 | 2026-12-26 | Name "Lifelog" in the app | User's request. Same name as the App Store app that inspired it, so pick another one before sharing it publicly |
 | 2026-12-26 | Neon Postgres through Vercel for the online copy | Free plan, one bill and one login with Vercel. Supabase free projects pause after a week without use |
 | 2026-12-26 | Email and password (10 or more characters), with a setup code for the first account | The site is public. The code keeps strangers from making accounts, and also resets a forgotten password |
+| 2026-12-26 | Sign-in is required before anything opens | User's request |
 | 2026-12-26 | The latest change to an entry wins | Simple, and enough for one person with two devices |
 
 ## Not used, and why

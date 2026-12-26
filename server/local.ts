@@ -11,6 +11,8 @@ export const TEST_CODE = 'TEST-CODE-ONLY-HERE'
 
 export async function start() {
   process.env.SETUP_CODE_HASH = createHash('sha256').update(TEST_CODE.replaceAll('-', '')).digest('hex')
+  // Every browser test makes its own account.
+  process.env.MAX_ACCOUNTS ??= '1000'
   const pg = new PGlite()
   const db: Db = (...list) => pg.transaction(async (tx) => {
     const results: Row[][] = []
