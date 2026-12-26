@@ -2,7 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from '
 import { storageName } from './accounts.js'
 import { FIRST_LOOK } from './doodle/look.js'
 import type { DayRecord, EntryRecord } from './records.js'
-import type { Audio, Day, Entry, Settings, Summary } from './types.js'
+import type { Audio, Day, Entry, Settings, SharedKey, Summary } from './types.js'
 
 interface Schema extends DBSchema {
   entries: { key: string; value: Entry; indexes: { day: string; createdAt: string } }
@@ -18,7 +18,7 @@ interface Schema extends DBSchema {
 
 /** `n` is new for every change, so a change made while copying is not lost. `gone` is set when the entry was deleted. */
 export type Change = { key: string; n: string; gone?: { day: string; at: string } }
-export type SyncState = { account: string; since: number; copiedAt: string | null; problem: 'signed-out' | 'failed' | null; /** Everything on the phone still has to be put on the list of changes. */ fresh?: boolean }
+export type SyncState = { account: string; since: number; copiedAt: string | null; problem: 'signed-out' | 'failed' | null; /** Everything on the phone still has to be put on the list of changes. */ fresh?: boolean; shared?: SharedKey[] }
 
 export type DraftPiece = { startedAt: string; type: string; seconds: number; data: ArrayBuffer }
 

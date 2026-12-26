@@ -1,7 +1,8 @@
 import { account, accounts, addAccount, changeAccount, openAccount, storageName } from './accounts.js'
 import { changesCopied, countChanges, countEntries, getSync, giveSync, nextChanges, noteEverything, onChange, setSync, takeIn, tidyDays, type Change, type SyncState } from './db.js'
-import { whenOf } from './ai/process.js'
+import { processWaiting, whenOf } from './ai/process.js'
 import { MAX_ITEMS, readDayRecord, readEntryRecord, type Batch, type DayRecord, type EntryRecord } from './records.js'
+import type { KeyName, SharedKey } from './types.js'
 import { withFeel } from './scene/feel.js'
 import { pickScene } from './scene/pick.js'
 
@@ -59,6 +60,7 @@ async function run() {
     await noteEverything()
     state = { ...state, fresh: false }
   }
+  const before = state.shared ?? []
   let any = false
   for (let more = true; more; ) {
     const { batch, sent } = await nextBatch()
@@ -70,11 +72,13 @@ async function run() {
     const { entries, days, since } = answer.body as { entries: EntryRecord[]; days: DayRecord[]; since: number }
     any = (await takeIn(entries.map(readEntryRecord).filter((e) => e !== null), days.map(readDayRecord).filter((d) => d !== null))) || any
     await changesCopied(sent)
-    state = { ...state, since, problem: null }
+    state = { ...state, since, problem: null, shared: (answer.body.shared as SharedKey[] | undefined) ?? [] }
     more = answer.body.more === true || (sent.length > 0 && (await countChanges()) > 0)
     await setSync(more ? state : { ...state, copiedAt: new Date().toISOString() })
   }
   if (any) await tidyDays((e) => ({ day: e.day, chosen: false, scene: withFeel(pickScene(e.text, whenOf(e)), [e.feel]) }))
+  // Recordings that waited for a key can be written down now.
+  if (state.shared?.some((k) => !before.some((b) => b.service === k.service))) void processWaiting(true)
 }
 
 let again: ReturnType<typeof setTimeout>
@@ -121,6 +125,7 @@ const WORDS: Record<string, string> = {
   'email-taken': 'That email already has an account. Log in instead.',
   'bad-email': 'Type your whole email address.',
   'wrong-old': 'The current password is not right.',
+  'already-shared': 'Another account already shares a key for this service.',
   'signed-out': 'You were logged out. Log in again first.',
   'no-account': 'There is no account with that email.',
   'short-password': 'Use at least 10 characters. A short sentence works well.',
@@ -174,6 +179,17 @@ export async function removeOnline() {
   await setSync(null)
   changeAccount({ online: undefined })
 }
+
+/** The key is locked on the server. Every account can use it, and none can read it. */
+async function keys(body: object) {
+  const { status, body: answer } = await ask('/api/keys', body)
+  if (status !== 200) throw new OnlineError(String(answer.error))
+  const state = await getSync()
+  if (state) await setSync({ ...state, shared: answer.shared as SharedKey[] })
+}
+export const shareKey = (service: KeyName, key: string) => keys({ do: 'share', service, key })
+export const stopSharing = (service: KeyName) => keys({ do: 'stop', service })
+export const sharedKeys = async () => (account().online && (await getSync())?.shared) || []
 
 /** One short line for Settings. */
 export async function syncStatus() {

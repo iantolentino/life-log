@@ -124,7 +124,7 @@ describe('copying the diary', () => {
     const got = await sync(me, 0, [sent], [day()])
     expect(got.entries).toEqual([{ ...sent, text: sent.text.replace('\0', ''), title: 'half \ufffd' }])
     expect(got.days).toEqual([day()])
-    expect(await sync(me, got.since)).toEqual({ entries: [], days: [], since: got.since, more: false })
+    expect(await sync(me, got.since)).toEqual({ entries: [], days: [], since: got.since, more: false, shared: [] })
   })
   it('lets the latest change win, whichever arrives first', async () => {
     const me = await join('Latest')

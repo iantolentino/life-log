@@ -1,5 +1,6 @@
-import type { Audio, Problem, Settings, Word } from '../types.js'
-import { SCHEMA, SYSTEM } from './prompt.js'
+import { account } from '../accounts.js'
+import type { Audio, KeyName, Problem, Settings, Word } from '../types.js'
+import { GOOGLE, GROQ, SCHEMA, SYSTEM } from './prompt.js'
 
 export class AiError extends Error {
   constructor(readonly problem: Problem, detail: string) {
@@ -9,8 +10,11 @@ export class AiError extends Error {
 
 export type Heard = { text: string; words: Word[]; seconds: number | null }
 
-const GROQ = 'https://api.groq.com/openai/v1'
-const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta'
+/** Given instead of a key: the server then uses the one another account shares. */
+export const SHARED = 'shared'
+/** Vercel takes requests up to 4.5 MB. */
+const MAX_SHARED = 4_300_000
+
 const GOOGLE_MODEL = 'gemini-3.6-flash'
 
 async function call(url: string, init: RequestInit, seconds: number): Promise<unknown> {
@@ -22,10 +26,25 @@ async function call(url: string, init: RequestInit, seconds: number): Promise<un
   }
   if (response.ok) return response.json()
   const body = (await response.text()).slice(0, 500)
+  if (url === '/api/ai') {
+    if (response.status === 404 || body.includes('signed-out')) throw new AiError('no-key', body)
+    if (response.status === 413) throw new AiError('too-long', body)
+  }
   // Google answers 400, not 401, for a wrong key.
   if (response.status === 401 || response.status === 403 || body.includes('API_KEY_INVALID')) throw new AiError('bad-key', body)
   if (response.status === 429) throw new AiError('limit', body)
   throw new AiError('failed', `${response.status} ${body}`)
+}
+
+/** Straight to the service with a key of one's own, or through the server with the shared one. */
+function send(key: string, job: string, url: string, auth: Record<string, string>, body: FormData | object, seconds: number) {
+  const form = body instanceof FormData
+  const sent = form ? body : JSON.stringify(body)
+  const type: Record<string, string> = form ? {} : { 'Content-Type': 'application/json' }
+  if (key !== SHARED) return call(url, { method: 'POST', headers: { ...type, ...auth }, body: sent }, seconds)
+  const size = typeof sent === 'string' ? sent.length : (sent.get('file') as Blob).size
+  if (size > MAX_SHARED) throw new AiError('too-long', 'Too long for the shared key')
+  return call('/api/ai', { method: 'POST', headers: { ...type, 'x-job': job, 'x-account': account().online ?? '' }, body: sent }, seconds)
 }
 
 const audioFile = (audio: Audio) => {
@@ -52,7 +71,7 @@ export async function hearWithGroq(key: string, audio: Audio, language: Settings
   form.append('timestamp_granularities[]', 'word')
   form.append('timestamp_granularities[]', 'segment')
   if (language !== 'auto') form.append('language', language)
-  const answer = (await call(`${GROQ}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form }, 120)) as {
+  const answer = (await send(key, 'groq-hear', `${GROQ}/audio/transcriptions`, { Authorization: `Bearer ${key}` }, form, 120)) as {
     text?: string; duration?: number; words?: { word: string; start: number; end: number }[]
   }
   return {
@@ -65,12 +84,9 @@ export async function hearWithGroq(key: string, audio: Audio, language: Settings
 type GoogleAnswer = { steps?: { type?: string; content?: { type?: string; text?: string }[] }[] }
 
 async function askGoogle(key: string, body: object, seconds: number) {
-  const answer = (await call(`${GOOGLE}/interactions`, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+  const answer = (await send(key, 'google', `${GOOGLE}/interactions`, { 'x-goog-api-key': key },
     // store: false asks Google not to keep the diary text for later retrieval.
-    body: JSON.stringify({ model: GOOGLE_MODEL, store: false, ...body }),
-  }, seconds)) as GoogleAnswer
+    { model: GOOGLE_MODEL, store: false, ...body }, seconds)) as GoogleAnswer
   const text = (answer.steps ?? []).filter((x) => x.type === 'model_output').flatMap((x) => x.content ?? []).map((c) => c.text ?? '').join('')
   if (!text) throw new AiError('failed', 'Google sent an empty answer')
   return text
@@ -90,16 +106,12 @@ export async function hearWithGoogle(key: string, audio: Audio, language: Settin
 }
 
 export async function describeWithGroq(key: string, text: string) {
-  const answer = (await call(`${GROQ}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'openai/gpt-oss-20b',
-      reasoning_effort: 'low',
-      max_completion_tokens: 1600,
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
-      response_format: { type: 'json_schema', json_schema: { name: 'diary_picture', strict: true, schema: SCHEMA } },
-    }),
+  const answer = (await send(key, 'groq-describe', `${GROQ}/chat/completions`, { Authorization: `Bearer ${key}` }, {
+    model: 'openai/gpt-oss-20b',
+    reasoning_effort: 'low',
+    max_completion_tokens: 1600,
+    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
+    response_format: { type: 'json_schema', json_schema: { name: 'diary_picture', strict: true, schema: SCHEMA } },
   }, 40)) as { choices?: { message?: { content?: string } }[] }
   return answer.choices?.[0]?.message?.content ?? ''
 }
@@ -109,11 +121,11 @@ export const describeWithGoogle = (key: string, text: string) =>
 
 /** NVIDIA blocks calls from web pages, so this one goes through api/nvidia.ts. */
 const nvidia = (key: string, body: object) =>
-  call('/api/nvidia', { method: 'POST', headers: { 'x-nvidia-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 55) as Promise<{ content?: string }>
+  send(key, 'nvidia', '/api/nvidia', { 'x-nvidia-key': key }, body, 55) as Promise<{ content?: string }>
 
 export const describeWithNvidia = async (key: string, text: string) => (await nvidia(key, { text })).content ?? ''
 
-export async function checkKey(which: 'groqKey' | 'googleKey' | 'nvidiaKey', key: string) {
+export async function checkKey(which: KeyName, key: string) {
   if (which === 'groqKey') await call(`${GROQ}/models`, { headers: { Authorization: `Bearer ${key}` } }, 20)
   else if (which === 'googleKey') await call(`${GOOGLE}/models?pageSize=1`, { headers: { 'x-goog-api-key': key } }, 20)
   else await nvidia(key, { check: true })

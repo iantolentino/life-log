@@ -14,7 +14,7 @@ A private voice diary web app. The user talks, the app writes it down, gives it 
 
 - **Original app.** Lifelog is a reference for what a voice diary does. The shown name "Lifelog" is the user's choice. Use our own icon, artwork, colors, layout and wording. Never copy its doodles, icon, screenshots or text into this project.
 - **Never lose a recording.** Audio is saved on the phone before any upload or AI step. A failed upload or AI call must leave the entry playable and able to retry.
-- **The phone comes first.** Everything is saved on the phone before anything is copied. Only words, moods and doodles may go to the database. Recordings and AI keys never leave the phone for it.
+- **The phone comes first.** Everything is saved on the phone before anything is copied. Only words, moods and doodles may go to the database. Recordings never do. An AI key does only when the user shares it, and then it is locked first (`server/keys.ts`).
 - **Nothing private in git.** No key, entry, backup, email, password or setup code. The repo is public.
 - **One account never sees another.** Every database query filters by the account id that `signedIn` returns, never by one sent in the body.
 - **AI answers are untrusted.** They pass through `readDescription` and `cleanScene`. Never insert text as HTML.

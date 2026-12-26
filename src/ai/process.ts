@@ -1,17 +1,25 @@
-import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, patchEntry, saveScene, saveSummary } from '../db.js'
+import { account } from '../accounts.js'
+import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, getSync, patchEntry, saveScene, saveSummary } from '../db.js'
 import { clock, fromKey } from '../dates.js'
 import { seedOf } from '../seed.js'
 import { withFeel } from '../scene/feel.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
-import type { Entry, Problem, Settings } from '../types.js'
+import type { Entry, KeyName, Problem, Settings } from '../types.js'
 import { readDescription, userText, type Description } from './prompt.js'
-import { AiError, describeWithGoogle, describeWithGroq, describeWithNvidia, hearWithGoogle, hearWithGroq, type Heard } from './providers.js'
+import { AiError, describeWithGoogle, describeWithGroq, describeWithNvidia, hearWithGoogle, hearWithGroq, SHARED, type Heard } from './providers.js'
 
 export const working = new Set<string>()
 
-/** Tries each service that has a key, in order. The problem reported is the one the user can act on. */
-async function firstThatWorks<T>(tries: [key: string, run: (key: string) => Promise<T>][]): Promise<T> {
-  const ready = tries.filter(([key]) => key)
+type Try<T> = [service: KeyName, run: (key: string) => Promise<T>]
+
+/** Tries each service that has a key, in order: first the user's own keys, then the shared ones. The problem reported is the one the user can act on. */
+async function firstThatWorks<T>(settings: Settings, tries: Try<T>[]): Promise<T> {
+  // The user's own key is not tried a second time through the server.
+  const shared = (account().online && (await getSync())?.shared || []).filter((k) => !(k.mine && settings[k.service])).map((k) => k.service)
+  const ready = [
+    ...tries.map(([service, run]) => [settings[service], run] as const),
+    ...tries.filter(([service]) => shared.includes(service)).map(([, run]) => [SHARED, run] as const),
+  ].filter(([key]) => key)
   if (!ready.length) throw new AiError('no-key', 'No key is set')
   const problems: Problem[] = []
   for (const [key, run] of ready) {
@@ -22,16 +30,16 @@ async function firstThatWorks<T>(tries: [key: string, run: (key: string) => Prom
       problems.push(error instanceof AiError ? error.problem : 'failed')
     }
   }
-  const order: Problem[] = ['offline', 'limit', 'bad-key', 'failed']
+  const order: Problem[] = ['offline', 'limit', 'too-long', 'bad-key', 'failed', 'no-key']
   throw new AiError(order.find((p) => problems.includes(p)) ?? 'failed', problems.join(', '))
 }
 
 async function hear(entry: Entry, settings: Settings): Promise<Heard> {
   const audio = await getAudio(entry.id)
   if (!audio) throw new AiError('failed', 'The recording is missing')
-  return firstThatWorks([
-    [settings.groqKey, (key) => hearWithGroq(key, audio, settings.language)],
-    [settings.googleKey, (key) => hearWithGoogle(key, audio, settings.language)],
+  return firstThatWorks(settings, [
+    ['groqKey', (key) => hearWithGroq(key, audio, settings.language)],
+    ['googleKey', (key) => hearWithGoogle(key, audio, settings.language)],
   ])
 }
 
@@ -54,10 +62,10 @@ async function describe(entry: Entry, settings: Settings) {
   let result: Description
   let problem: Problem | null = null
   try {
-    result = await firstThatWorks([
-      [settings.groqKey, async (key) => read(await describeWithGroq(key, text))],
-      [settings.googleKey, async (key) => read(await describeWithGoogle(key, text))],
-      [settings.nvidiaKey, async (key) => read(await describeWithNvidia(key, text))],
+    result = await firstThatWorks(settings, [
+      ['groqKey', async (key) => read(await describeWithGroq(key, text))],
+      ['googleKey', async (key) => read(await describeWithGoogle(key, text))],
+      ['nvidiaKey', async (key) => read(await describeWithNvidia(key, text))],
     ])
   } catch (error) {
     // A picture and title always appear. Only problems that pass by themselves are tried again later.
@@ -122,7 +130,7 @@ export function processEntry(id: string): Promise<void> {
 /** `all` also retries entries that need a new key, for use after Settings change. */
 export async function processWaiting(all = false) {
   if (!navigator.onLine) return
-  const waiting = await findEntries((e) => e.todo !== null && (all || e.problem !== 'bad-key' && e.problem !== 'no-key'), 50)
+  const waiting = await findEntries((e) => e.todo !== null && (all || (e.problem !== 'bad-key' && e.problem !== 'no-key' && e.problem !== 'too-long')), 50)
   for (const entry of waiting.reverse()) void processEntry(entry.id)
 }
 

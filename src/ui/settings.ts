@@ -10,15 +10,13 @@ import { calendar, type Cell } from '../doodle/calendars.js'
 import { doodle } from '../doodle/draw.js'
 import { CALENDARS, CHARACTERS, DESIGNS, FONTS, FONT_NAMES, PALETTES, designOf, type Calendar, type Character, type Colors, type Font, type Look } from '../doodle/look.js'
 import { MOODS, type Scene } from '../scene/parts.js'
-import { signOut, syncStatus } from '../sync.js'
-import type { Settings } from '../types.js'
+import { inWords, shareKey, sharedKeys, signOut, stopSharing, syncStatus } from '../sync.js'
+import type { KeyName, Settings, SharedKey } from '../types.js'
 import { accountsView, askSignOut, onlineView, passwordView, signInView } from './account.js'
 import { actionButton, confirmSheet, group, icon, openSheet, rowLink, segments, toast } from './kit.js'
 import { refreshApp } from './refresh.js'
 import { changeLook, loadLook, look, paint, theme } from './theme.js'
 import { lostView, type View } from './views.js'
-
-type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
 
 const SERVICES: { name: KeyName; label: string; short: string; does: string; link: string; where: string }[] = [
   { name: 'groqKey', label: 'Groq', short: 'Best one to start with', does: 'It writes down your voice, names the entry and picks the doodle.', link: 'https://console.groq.com/keys', where: 'console.groq.com' },
@@ -55,8 +53,8 @@ function backupHint(last: string | null, count: number) {
 }
 
 async function main(): Promise<View> {
-  const [settings, count, copy] = await Promise.all([getSettings(), countEntries(), syncStatus()])
-  const ready = SERVICES.filter((x) => settings[x.name])
+  const [settings, count, copy, shared] = await Promise.all([getSettings(), countEntries(), syncStatus(), sharedKeys()])
+  const ready = SERVICES.filter((x) => settings[x.name] || shared.some((k) => k.service === x.name))
   return {
     title: 'Settings', tab: 'settings',
     nodes: [
@@ -165,42 +163,102 @@ function fontView(): View {
 
 // ---- Keys
 
-function keysView(settings: Settings): View {
+function keysView(settings: Settings, shared: SharedKey[]): View {
+  const state = (x: (typeof SERVICES)[number]) => (settings[x.name] ? 'Added' : shared.some((k) => k.service === x.name) ? 'Shared with you' : x.short)
   return {
     title: 'AI key', tab: 'settings', back: HOME,
     nodes: [
       h('p', {}, 'A free key lets the app turn your voice into words. One is enough.'),
-      group('', ...SERVICES.map((x) => rowLink(x.label, settings[x.name] ? 'Added' : x.short, `#/settings/${x.name}`))),
+      group('', ...SERVICES.map((x) => rowLink(x.label, state(x), `#/settings/${x.name}`))),
       note('If you add more than one, the next one takes over when the first is busy or used up.'),
     ],
   }
 }
 
-function keyView(service: (typeof SERVICES)[number], settings: Settings): View {
+function keyView(service: (typeof SERVICES)[number], settings: Settings, shared: SharedKey[]): View {
   const box = h('div', { class: 'stack' })
+  const online = Boolean(account().online)
+  let sharedKey = shared.find((k) => k.service === service.name)
+  const share = async (key: string) => {
+    await shareKey(service.name, key)
+    sharedKey = { service: service.name, mine: true, ending: key.slice(-4) }
+  }
+  const unshare = async () => {
+    await stopSharing(service.name)
+    sharedKey = undefined
+  }
+  /** A switch that goes back by itself if the server could not be reached. */
+  const shareSwitch = (key: string) => {
+    const input = h('input', { type: 'checkbox', class: 'switch', checked: sharedKey?.mine === true })
+    input.addEventListener('change', async () => {
+      const on = input.checked
+      input.disabled = true
+      try {
+        await (on ? share(key) : unshare())
+        toast(on ? 'All accounts can use this key now.' : 'Only this account uses this key now.')
+      } catch (problem) {
+        input.checked = !on
+        toast(inWords(problem))
+      }
+      input.disabled = false
+    })
+    return h('label', { class: 'item' }, h('span', {}, 'Let all accounts use it'), input)
+  }
+  const about = () => note(sharedKey && !sharedKey.mine ? `Another account already shares a ${service.label} key. This account uses its own key first.`
+    : 'A shared key is kept locked on the server. Other accounts can use it, but nobody can see it. You all share its free limit.')
   const saved = (key: string) => box.replaceChildren(h('div', { class: 'group' },
     h('p', { class: 'item' }, `Key saved, ends in ${key.slice(-4)}`),
+    online && (!sharedKey || sharedKey.mine) ? shareSwitch(key) : null,
     h('button', {
       class: 'item danger', type: 'button',
       onClick: async () => {
-        if (!(await confirmSheet(`Remove the ${service.label} key?`, 'Your entries stay. You can add the key again later.', 'Remove key'))) return
+        if (!(await confirmSheet(`Remove the ${service.label} key?`, sharedKey?.mine ? 'Other accounts can no longer use it either. Entries stay.' : 'Your entries stay. You can add the key again later.', 'Remove key'))) return
+        try {
+          if (sharedKey?.mine) await unshare()
+        } catch (problem) {
+          return toast(inWords(problem))
+        }
         await saveSettings({ [service.name]: '' })
         empty()
         toast('Key removed.')
       },
-    }, 'Remove key')))
+    }, 'Remove key')), about())
   const empty = () => {
     const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' })
     const error = h('p', { class: 'error', role: 'alert' })
+    const everyone = online && !sharedKey ? h('input', { type: 'checkbox', class: 'switch', checked: true }) : null
     const store = async (key: string, message: string) => {
       await saveSettings({ [service.name]: key })
+      let result = message
+      try {
+        if (everyone?.checked) await share(key)
+      } catch (problem) {
+        result = `The key is saved here, but not shared. ${inWords(problem)}`
+      }
       saved(key)
-      toast(message)
+      toast(result)
       void processWaiting(true)
     }
-    box.replaceChildren(
+    const stop = h('button', {
+      class: 'item danger', type: 'button',
+      onClick: async () => {
+        if (!(await confirmSheet(`Stop sharing the ${service.label} key?`, 'Other accounts can no longer use it. Entries stay.', 'Stop sharing'))) return
+        try {
+          await unshare()
+          empty()
+          toast('The key is no longer shared.')
+        } catch (problem) {
+          toast(inWords(problem))
+        }
+      },
+    }, 'Stop sharing')
+    box.replaceChildren(...[
+      sharedKey?.mine ? h('div', { class: 'group' }, h('p', { class: 'item' }, `You share a key that ends in ${sharedKey.ending}`), stop) : null,
+      sharedKey && !sharedKey.mine ? h('p', { class: 'note' }, `Another account shares its ${service.label} key with you, so it already works. You only need your own if the shared one runs out.`) : null,
       h('ol', { class: 'steps' }, h('li', {}, h('a', { href: service.link, target: '_blank', rel: 'noopener noreferrer' }, `Open ${service.where}`), ' and sign in. It is free.'), h('li', {}, 'Create a key and copy it.'), h('li', {}, 'Come back and paste it here.')),
-      h('label', { class: 'field' }, h('span', {}, `${service.label} key`), input), error,
+      h('label', { class: 'field' }, h('span', {}, `${service.label} key`), input),
+      everyone && h('div', { class: 'group' }, h('label', { class: 'item' }, h('span', {}, 'Let all accounts use it'), everyone)),
+      error,
       actionButton('Check and save', 'Checking…', async () => {
         const key = input.value.trim()
         error.textContent = key.length < 10 ? 'Paste the whole key first.' : ''
@@ -216,11 +274,13 @@ function keyView(service: (typeof SERVICES)[number], settings: Settings): View {
           return
         }
         await store(key, `Your ${service.label} key works.`)
-      }, 'main save'))
+      }, 'main save'),
+      sharedKey ? null : about(),
+    ].filter((x) => x !== null))
   }
   if (settings[service.name]) saved(settings[service.name])
   else empty()
-  return { title: service.label, tab: 'settings', back: { href: '#/settings/keys', label: 'AI key' }, nodes: [h('p', {}, service.does), box, note('The key stays on this phone.')] }
+  return { title: service.label, tab: 'settings', back: { href: '#/settings/keys', label: 'AI key' }, nodes: [h('p', {}, service.does), box] }
 }
 
 const languageView = (settings: Settings): View => ({
@@ -304,11 +364,11 @@ async function wipe() {
 const privacyView = (): View => ({
   title: 'Privacy', tab: 'settings', back: HOME,
   nodes: [
-    h('p', {}, 'Recordings and AI keys stay on this phone. Your words are kept on this phone and copied online.'),
+    h('p', {}, 'Recordings stay on this phone. AI keys do too, unless you share one. Your words are kept on this phone and copied online.'),
     h('p', {}, 'The online copy holds your email, words, moods and doodles in a private database at Neon. Only your password opens it in the app. The owner of the database could read it, and that is you.'),
     h('p', {}, 'Nothing opens before you log in. After that, this phone stays logged in, so your phone’s own lock protects the diary. You can delete the online copy at any time in Settings, Online copy.'),
     h('p', {}, 'To write down a recording, the app sends it to the service whose key you added. Titles and doodles need only the words.'),
-    h('p', {}, 'NVIDIA requests pass through this app’s own web address, which does not keep them.'),
+    h('p', {}, 'NVIDIA requests, and everything done with a shared key, pass through this app’s own web address, which does not keep them. The person who shares the key owns the account at the AI service.'),
     h('div', { class: 'group' }, h('button', { class: 'item danger', type: 'button', onClick: wipe }, 'Delete everything on this phone')),
   ],
 })
@@ -327,9 +387,9 @@ export async function settingsView(page = ''): Promise<View> {
   if (page === 'reset') return signInView('reset', false)
   if (page === 'password') return passwordView()
   const settings = await getSettings()
-  if (page === 'keys') return keysView(settings)
+  if (page === 'keys') return keysView(settings, await sharedKeys())
   if (page === 'language') return languageView(settings)
   if (page === 'backup') return backupView(settings)
   const service = SERVICES.find((x) => x.name === page)
-  return service ? keyView(service, settings) : lostView()
+  return service ? keyView(service, settings, await sharedKeys()) : lostView()
 }

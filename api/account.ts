@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
     if (body.do === 'signout') return reply(200, {}, await endSession(db, request))
     if (body.do === 'remove') {
       if (!me) return reply(401, { error: 'signed-out' })
-      await db(['delete from accounts where id = $1', [me.account]])
+      await db(['delete from shared_keys where account_id = $1::uuid', [me.account]], ['delete from accounts where id = $1', [me.account]])
       return reply(200, {}, noCookie(me.account))
     }
 

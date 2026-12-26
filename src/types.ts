@@ -5,7 +5,7 @@ import type { Scene } from './scene/parts.js'
 export type Word = { w: string; s: number; e: number }
 
 /** Why an entry is still waiting. Shown to the user in plain words by ui/status.ts. */
-export type Problem = 'no-key' | 'bad-key' | 'limit' | 'offline' | 'failed' | 'silent'
+export type Problem = 'no-key' | 'bad-key' | 'limit' | 'offline' | 'failed' | 'silent' | 'too-long'
 
 export type Entry = {
   id: string
@@ -37,6 +37,10 @@ export type Day = { day: string; scene: Scene; chosen: boolean; updatedAt?: stri
 
 /** The AI's few words about a day with several logs. `of` says which words it was made from. It stays on this phone. */
 export type Summary = { text: string; of: string }
+
+export type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
+/** A key that one account lets every account use. The key itself stays on the server. */
+export type SharedKey = { service: KeyName; mine: boolean; ending: string | null }
 
 export type Settings = {
   groqKey: string

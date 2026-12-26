@@ -13,6 +13,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **Log in page:** Register and Forgot password below, an eye to show the password, and an email check with "Did you mean" (`src/email.ts`).
 - **Several logs in one day:** the AI reads them all, writes one short summary and picks one doodle (`src/ai/prompt.ts`). The summary stays on the phone that made it (`Day.summary`), because the database has no place for it. It is shown only while it matches the words (`wordsOf`). Without a key the titles are joined instead.
 - **Open another day** is a small calendar to tap. The backup reminder is in Settings.
+- **Shared AI key** (approved by the user on 2026-12-26, with the new table `shared_keys` and `KEY_SECRET` in Vercel): one account shares a key and every account can use it through `api/ai.ts`. It is locked with `KEY_SECRET` (`server/keys.ts`) and never sent back. A user's own key is used first. If `KEY_SECRET` changes, shared keys must be added again. Design, theme and font are never shared.
 - **Refresh the app** in Settings clears the saved app files and loads the live version (`src/ui/refresh.ts`). The diary, keys and login stay. It does nothing without internet.
 - **Sign-in first (0.4, 2026-12-26):** nothing opens before signing in (`mustSignIn` in `src/sync.ts`, checked in `src/main.ts`). A signed-in phone stays signed in and opens offline. Another email on the same phone always gets its own diary.
 - **Midnight:** the page moves to the new day, month and year by itself. New entries always use the phone's own date.
@@ -21,7 +22,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 
 ## Next
 
-1. **Shared AI key**: built and tested, not live. It is in `git stash` ("key sharing, waiting for the user's yes"). The user said not to change anything in the database, and it needs one new table (`shared_keys`) and a `KEY_SECRET` in Vercel. Do not push it before the user says yes. Every push to `main` runs new files in `server/migrations` on the live database.
+1. **Shared AI key**: the user adds their key in Settings, AI key, with "Let all accounts use it" on. Then check that the partner's account can use it.
 2. The partner's account.
 3. A design picked on one device is not copied to the user's other devices. That would need a place in the database.
 

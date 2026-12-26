@@ -6,6 +6,12 @@
     "api/nvidia.ts": {
       "maxDuration": 60
     },
+    "api/ai.ts": {
+      "maxDuration": 120
+    },
+    "api/keys.ts": {
+      "maxDuration": 10
+    },
     "api/account.ts": {
       "maxDuration": 20
     },

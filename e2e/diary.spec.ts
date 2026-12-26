@@ -53,6 +53,8 @@ const noSidewaysScroll = async (page: Page) =>
 
 async function addKey(page: Page) {
   await page.goto('/#/settings/groqKey')
+  // The tests run side by side on one server, so only the test about sharing shares.
+  await page.getByLabel('Let all accounts use it').uncheck()
   await page.getByLabel('Groq key').fill('gsk_good_key_1234')
   await page.getByRole('button', { name: 'Check and save' }).click()
   await expect(page.getByText('Key saved, ends in 1234')).toBeVisible()
@@ -426,6 +428,51 @@ test('words are copied online, reach a second phone, and keep up after losing th
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Log in')
   await enter(page, email)
   await expect(page.locator('.entry')).toHaveCount(1)
+})
+
+test('@shared a key given by one account writes down the voice of another, which never sees it', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  const partner = await (await browser.newContext({ viewport: { width: 375, height: 760 }, permissions: ['microphone'], extraHTTPHeaders: { 'x-real-ip': crypto.randomUUID() } })).newPage()
+  const seen: string[] = []
+  partner.on('response', async (r) => r.url().includes('/api/') && seen.push(await r.text().catch(() => '')))
+  await fakeGroq(page)
+  await enter(partner)
+
+  // The partner talks before there is any key. The recording waits.
+  await partner.goto('/#/')
+  await record(partner, 1000)
+  await partner.getByRole('button', { name: 'Stop and save' }).click()
+  await expect(partner.getByText('Add a free key in Settings')).toBeVisible()
+
+  await page.goto('/#/settings/groqKey')
+  await expect(page.getByLabel('Let all accounts use it')).toBeChecked()
+  await shot(page, 'share-add')
+  await page.getByLabel('Groq key').fill('gsk_good_key_1234')
+  await page.getByRole('button', { name: 'Check and save' }).click()
+  await expect(page.getByText('Key saved, ends in 1234')).toBeVisible()
+  await expect(page.getByLabel('Let all accounts use it')).toBeChecked()
+  await shot(page, 'share-saved')
+
+  await partner.reload()
+  await expect(partner.locator('.entry .words')).toHaveText('Written down with the shared key', { timeout: 15_000 })
+  await partner.goto('/#/settings/keys')
+  await expect(partner.getByText('Shared with you')).toBeVisible()
+  await partner.getByText('Shared with you').click()
+  await expect(partner.getByText('so it already works')).toBeVisible()
+  await expect(partner.getByRole('button', { name: 'Stop sharing' })).toHaveCount(0)
+  await shot(partner, 'share-partner')
+  expect(seen.join()).not.toContain('gsk_good')
+  expect(seen.join()).not.toContain('1234')
+
+  await page.getByLabel('Let all accounts use it').click()
+  await expect(page.getByText('Only this account uses this key now.')).toBeVisible()
+  await partner.goto('/#/')
+  await partner.reload()
+  await partner.waitForTimeout(500)
+  await partner.goto('/#/settings/keys')
+  await partner.reload()
+  await expect(partner.getByText('Best one to start with')).toBeVisible()
+  await partner.context().close()
 })
 
 for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 820]] as const) {

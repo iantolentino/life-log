@@ -5,7 +5,7 @@ A private voice diary. Talk about your day, and the app writes it down, names it
 ## How it works
 
 - Entries, recordings and keys are stored on the phone first (IndexedDB). Several accounts can share a phone, each with its own diary.
-- Nothing opens before logging in. After that, the words, moods and doodles are also copied to a Postgres database. Recordings and keys are not.
+- Nothing opens before logging in. After that, the words, moods and doodles are also copied to a Postgres database. Recordings are not. AI keys are not either, unless you share one with the other accounts. A shared key is locked first.
 - Speech to text, titles and picture choices use your own free key from Groq or Google. NVIDIA can do titles and pictures only.
 - Pictures are drawn by code from a small set of pieces in `src/scene`. The AI only picks which pieces to use. Without a key, words in the entry choose them.
 - Backups are one file, saved from Settings.
@@ -25,7 +25,7 @@ npm run dev
 | `npm run e2e` | Uses the app in a phone-size browser with a fake microphone. First time: `npx playwright install chromium` |
 | `npm run build` | Checks types and builds into `dist` |
 
-AI keys are typed into Settings inside the app. The online copy needs the two variables in `.env.example`. Without them nobody can sign in, so the app does not open. `npm run dev` uses a throwaway database, with the setup code in `server/local.ts`.
+AI keys are typed into Settings inside the app. The online copy needs the variables in `.env.example`. Without them nobody can sign in, so the app does not open. `npm run dev` uses a throwaway database, with the setup code in `server/local.ts`.
 
 ## Put it online
 
@@ -44,6 +44,6 @@ The live deploy also runs `server/migrate.ts`, which creates or updates the data
 | `src/scene/` | The words a doodle is made from, and how they are picked |
 | `src/ui/` | Screens |
 | `src/accounts.ts`, `src/sync.ts` | Accounts on the phone, and copying to the database |
-| `server/`, `api/account.ts`, `api/sync.ts` | Sign-in, database and its tables |
+| `server/`, `api/account.ts`, `api/sync.ts`, `api/keys.ts`, `api/ai.ts` | Sign-in, database and its tables |
 | `api/nvidia.ts` | Passes requests to NVIDIA, which web pages may not call directly |
 | `docs/` | Research, plan, limits and design |

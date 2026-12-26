@@ -1,5 +1,8 @@
 import { MAX_THINGS, MOODS, PLACES, SKIES, THINGS, WEATHERS, cleanScene, type Scene } from '../scene/parts.js'
 
+export const GROQ = 'https://api.groq.com/openai/v1'
+export const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta'
+
 export const MAX_TEXT = 6000
 
 export const SYSTEM = `You help with a private diary. You get the words of one diary entry and the other entries of the same day.

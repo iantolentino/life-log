@@ -105,7 +105,7 @@ export async function onlineView(): Promise<View> {
   }
   return {
     title: 'Online copy', tab: 'settings', back: HOME,
-    nodes: [box, note('Only words, moods and doodles are copied. Recordings and AI keys stay on this phone.'),
+    nodes: [box, note('Only words, moods and doodles are copied. Recordings stay on this phone. AI keys do too, unless you share one.'),
       h('div', { class: 'group' }, rowLink('Change password', '', '#/settings/password'), h('button', { class: 'item danger', type: 'button', onClick: remove }, 'Delete the online copy'))],
   }
 }

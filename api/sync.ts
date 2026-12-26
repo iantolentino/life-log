@@ -1,6 +1,7 @@
 import { signedIn } from '../server/auth.js'
 import { database } from '../server/db.js'
 import { exchange } from '../server/diary.js'
+import { listKeys } from '../server/keys.js'
 import { failed, fromThisApp, readJson, reply } from '../server/http.js'
 import { MAX_BODY, MAX_ITEMS, readDayRecord, readEntryRecord } from '../src/records.js'
 
@@ -18,7 +19,8 @@ export async function POST(request: Request): Promise<Response> {
     const cleanDays = new Map(days.map(readDayRecord).filter((d) => d !== null).map((d) => [d.day, d]))
     // One broken item must not be reported as saved.
     if (cleanEntries.size !== entries.length || cleanDays.size !== days.length) return reply(422, { error: 'bad-items' })
-    return reply(200, await exchange(db, me.account, since as number, { entries: [...cleanEntries.values()], days: [...cleanDays.values()] }), me.headers)
+    const result = await exchange(db, me.account, since as number, { entries: [...cleanEntries.values()], days: [...cleanDays.values()] })
+    return reply(200, { ...result, shared: await listKeys(db, me.account) }, me.headers)
   } catch (error) {
     return failed('sync', error)
   }
