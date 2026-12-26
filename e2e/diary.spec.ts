@@ -772,6 +772,20 @@ test('refresh loads the live app again and keeps the diary', async ({ page, cont
   await expect(page.locator('.entry .words')).toHaveText('Still here after a refresh')
 })
 
+test('on a tablet the theme buttons end where the cards end', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/settings/design')
+  const buttons = (await page.getByRole('radiogroup', { name: 'Theme' }).boundingBox())!
+  const cards = (await page.locator('main').boundingBox())!
+  expect(Math.abs(buttons.x + buttons.width - cards.x - cards.width)).toBeLessThan(1)
+  expect(buttons.y + buttons.height).toBeLessThanOrEqual(cards.y)
+  // The menu at the side stands in the middle of the screen's height.
+  const first = (await page.getByRole('button', { name: 'Talk about today' }).boundingBox())!
+  const last = (await page.locator('nav').getByRole('link', { name: 'Settings' }).boundingBox())!
+  expect(Math.abs((first.y + last.y + last.height) / 2 - 410)).toBeLessThan(10)
+  await shot(page, 'tablet-design')
+})
+
 test('light, dark and the font are chosen in Design, for each person on their own', async ({ page }) => {
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const letters = () => page.evaluate(() => getComputedStyle(document.body).fontFamily)
@@ -853,7 +867,7 @@ test('the past days are on today, and the week and the month can be shared as pi
 
 test.describe('with animations on', () => {
 test.use({ contextOptions: { reducedMotion: 'no-preference' } })
-test('pages slide the way the user is going', async ({ page }) => {
+test('tabs fade, and other pages slide the way the user is going', async ({ page }) => {
   await page.goto('/')
   const way = () => page.evaluate(() => document.documentElement.dataset.way)
   const go = async (press: () => Promise<unknown>, title: string | RegExp, expected: string) => {
@@ -865,11 +879,16 @@ test('pages slide the way the user is going', async ({ page }) => {
     await noSidewaysScroll(page)
   }
   const tab = (name: string) => () => page.locator('nav').getByRole('link', { name }).click()
-  await go(tab('Calendar'), /\d{4}$/, 'on')
-  await go(tab('Settings'), 'Settings', 'on')
+  await go(tab('Calendar'), /\d{4}$/, 'tab')
+  await go(() => page.getByRole('link', { name: 'Month before' }).click(), /\d{4}$/, 'back')
+  await go(tab('Settings'), 'Settings', 'tab')
   await go(() => page.getByRole('link', { name: 'Privacy' }).click(), 'Privacy', 'on')
   await go(() => page.locator('.back-link').click(), 'Settings', 'back')
-  await go(tab('Today'), 'Today', 'back')
+  await go(tab('Today'), 'Today', 'tab')
+  // The mark behind the open tab glides over from the last one.
+  await tab('Find')()
+  expect(await page.locator('nav [aria-current]').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0)
+  await go(tab('Today'), 'Today', 'tab')
   await go(() => page.locator('.past a').first().click(), /^\w+day,? \d/, 'on')
   await go(() => page.goBack(), 'Today', 'back')
 

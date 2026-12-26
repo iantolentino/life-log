@@ -81,8 +81,20 @@ function wayTo(to: Place): 'on' | 'back' {
   return to.tab < from.tab ? 'back' : 'on'
 }
 
+/** Between tabs nothing is further on or further back, so the old page fades and the new one rises gently into its place. */
+const FADE = {
+  old: [{ opacity: 1 }, { opacity: 0 }], new: [{ opacity: 0, transform: 'translateY(0.875rem)' }, { opacity: 1, transform: 'none' }],
+  leave: { duration: 110, easing: 'ease-in' }, come: { duration: 240, delay: 80, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+}
+/** The mark behind the open tab glides over from the one before. */
+function glide(from: HTMLElement, to: HTMLElement) {
+  const a = from.getBoundingClientRect()
+  const b = to.getBoundingClientRect()
+  to.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)', pseudoElement: '::before' })
+}
+
 /** The old page leaves on one side while the new one comes in from the other. The tab bar stays put. */
-function slide(way: 'on' | 'back', change: () => void) {
+function slide(way: 'on' | 'back' | 'tab', change: () => void) {
   // Quick taps: only one old page leaves at a time.
   document.querySelector('.passing')?.remove()
   const { top, left, width } = page.getBoundingClientRect()
@@ -98,13 +110,15 @@ function slide(way: 'on' | 'back', change: () => void) {
   page.before(old)
   const side = way === 'on' ? 100 : -100
   const timing = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
-  const coming = page.animate([{ transform: `translateX(${side}vw)` }, { transform: 'none' }], timing)
-  old.animate([{ transform: 'none' }, { transform: `translateX(${-side}vw)` }], { ...timing, fill: 'forwards' })
+  const fades = way === 'tab'
+  const coming = fades ? page.animate(FADE.new, { ...FADE.come, fill: 'backwards' }) : page.animate([{ transform: `translateX(${side}vw)` }, { transform: 'none' }], timing)
+  if (fades) old.animate(FADE.old, { ...FADE.leave, fill: 'forwards' })
+  else old.animate([{ transform: 'none' }, { transform: `translateX(${-side}vw)` }], { ...timing, fill: 'forwards' })
   // A phone that draws slowly must not be left with the page half-way.
   setTimeout(() => {
     old.remove()
     coming.cancel()
-  }, timing.duration)
+  }, fades ? FADE.come.delay + FADE.come.duration : timing.duration)
 }
 
 async function show(moved: boolean) {
@@ -120,10 +134,11 @@ async function show(moved: boolean) {
   if (mine !== round) return
   const to = placeOf(view)
   const way = moved ? wayTo(to) : 'on'
+  const tabbed = here && !here.back && !to.back && !here.door && !to.door && here.tab !== to.tab
   const slides = moved && here && here.hash !== to.hash && !swiped && !still() && !document.hidden
   here = to
   swiped = false
-  if (slides) slide(way, () => draw(view, moved))
+  if (slides) slide(tabbed ? 'tab' : way, () => draw(view, moved))
   else draw(view, moved)
 }
 
@@ -145,10 +160,13 @@ function draw(view: View, moved: boolean) {
   tools.replaceChildren(...(view.tools ?? []))
   before.replaceChildren(view.around?.[0] ?? '')
   after.replaceChildren(view.around?.[1] ?? '')
+  const opened = tabs.find((t) => t.name === view.tab)?.el
+  const leaving = tabs.find((t) => t.el.hasAttribute('aria-current'))?.el
   for (const t of tabs) {
     if (t.name === view.tab) t.el.setAttribute('aria-current', 'page')
     else t.el.removeAttribute('aria-current')
   }
+  if (opened && leaving && opened !== leaving && !nav.hidden && !still()) glide(leaving, opened)
   scrollTo(0, moved ? 0 : y)
   if (moved) title.focus({ preventScroll: true })
 }

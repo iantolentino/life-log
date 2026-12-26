@@ -1,5 +1,6 @@
 import { cleanLook, shades, type Colors, type Look } from '../doodle/look.js'
 import { getSettings, saveSettings } from '../db.js'
+import { mustSignIn } from '../sync.js'
 
 const night = matchMedia('(prefers-color-scheme: dark)')
 const THEME = 'lifelog-theme'
@@ -21,6 +22,8 @@ function apply() {
   const root = document.documentElement
   const { paper, size, block } = shades(current.colors, theme() === 'dark', current.font)
   root.style.colorScheme = theme()
+  // Some browsers darken light pages by themselves. "only" tells them to leave this one alone.
+  if (theme() === 'light') root.style.colorScheme = 'only light'
   if (current.theme) localStorage.setItem(THEME, current.theme)
   else localStorage.removeItem(THEME)
   paint(root, current.colors)
@@ -32,7 +35,9 @@ night.addEventListener('change', apply)
 apply()
 
 export async function loadLook() {
-  current = cleanLook((await getSettings()).look)
+  const saved = cleanLook((await getSettings()).look)
+  // Nobody is logged in yet, so the log in page keeps the theme that was on this phone last.
+  current = (await mustSignIn()) ? { ...saved, theme: current.theme } : saved
   apply()
 }
 export async function changeLook(change: Partial<Look>) {

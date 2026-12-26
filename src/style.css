@@ -184,7 +184,9 @@ textarea { resize: vertical; }
 /* ---- Tab bar with the microphone in the middle */
 .tabs { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr 5rem 1fr 1fr; justify-content: center; align-items: center; background: var(--paper); border-top: 1px solid var(--line); padding: 0.25rem max(0.25rem, calc(50% - 17rem)) calc(env(safe-area-inset-bottom) + 0.25rem); }
 .tabs a { min-height: 3.25rem; display: grid; justify-items: center; align-content: center; gap: 1px; color: var(--soft); text-decoration: none; font-size: 0.8125rem; line-height: 1.2; border-radius: 0.75rem; }
-.tabs a[aria-current] { color: var(--ink); font-weight: 700; }
+.tabs a[aria-current] { color: var(--ink); font-weight: 700; position: relative; }
+/* Glides over from the tab that was open before (src/main.ts). */
+.tabs a[aria-current]::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--wash); }
 .tabs a[aria-current] .icon { stroke-width: 2.6; }
 .talk { width: 4.25rem; height: 4.25rem; margin: -1.5rem auto 0; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 5px var(--paper); padding: 0; }
 .talk .icon { width: 2rem; height: 2rem; }
@@ -352,12 +354,11 @@ textarea { resize: vertical; }
   .page { max-width: 66rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 1.5rem) 2rem 3rem calc(env(safe-area-inset-left) + 8.5rem); }
   .page.door { max-width: 32rem; padding: calc(env(safe-area-inset-top) + 4rem) 2rem 3rem; }
   h1 { font-size: 2.25rem; }
-  .tabs { inset: 0 auto 0 0; width: calc(env(safe-area-inset-left) + 6.5rem); padding: calc(env(safe-area-inset-top) + 1.5rem) 0.5rem 1.5rem calc(env(safe-area-inset-left) + 0.5rem); grid-template-columns: 1fr; align-content: start; gap: 0.75rem; border-top: 0; border-right: 1px solid var(--line); }
+  .tabs { inset: 0 auto 0 0; width: calc(env(safe-area-inset-left) + 6.5rem); padding: calc(env(safe-area-inset-top) + 1.5rem) 0.5rem 1.5rem calc(env(safe-area-inset-left) + 0.5rem); grid-template-columns: 1fr; align-content: safe center; gap: 0.75rem; border-top: 0; border-right: 1px solid var(--line); }
   .tabs a { min-height: 4rem; font-size: 0.875rem; }
   .tabs a .icon { width: 1.625rem; height: 1.625rem; }
-  .tabs a[aria-current] { background: var(--wash); }
   .talk { order: -1; margin: 0 auto 0.75rem; box-shadow: none; }
-  main:not(.split) { max-width: 46rem; }
+  main:not(.split), .top:not(:has(~ .split)) { max-width: 46rem; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
   .side, .rest { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
   .side { position: sticky; top: 1.5rem; }
