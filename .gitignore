@@ -8,3 +8,4 @@ playwright-report
 *.kwento
 *.lifelog
 setup-code.txt
+.local-db/

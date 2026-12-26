@@ -2,7 +2,7 @@ import { h, s } from '../dom.js'
 
 const PATHS = {
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3',
-  pen: 'M4 20l1-4L16 5l3 3L8 19l-4 1ZM14 7l3 3',
+  pen: 'M4 20l1.200-4.800L15.700 4.700a2 2 0 0 1 2.800 0l.8.8a2 2 0 0 1 0 2.800L8.800 18.800ZM13.300 7.100l3.600 3.600',
   today: 'M4 18h16M7 18a5 5 0 0 1 10 0M12 9V6M5.500 12l-1.500-1.500M18.500 12l1.500-1.500',
   month: 'M4 6h16v14H4ZM4 10h16M8 3v4M16 3v4',
   find: 'M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 0 0 0-13ZM15.500 15.500L20 20',
@@ -14,8 +14,15 @@ const PATHS = {
   pause: 'M8 5v14M16 5v14',
   stop: 'M7 7h10v10H7Z',
   save: 'M12 4v11M7 10l5 5l5-5M5 20h14',
-  bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  bin: 'M4 7h16M9 7V5.500a1.500 1.500 0 0 1 1.500-1.500h3a1.500 1.500 0 0 1 1.500 1.500V7M6 7l.8 11.700a2 2 0 0 0 2 1.800h6.400a2 2 0 0 0 2-1.800L18 7M10 11v5.500M14 11v5.500',
   check: 'M5 12.500l4.500 4.500L19 7',
+  share: 'M12 15V4M8 7.500l4-4l4 4M8 11H5v9h14v-9h-3',
+  sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M5.600 18.400l1-1M17.400 6.600l1-1',
+  moon: 'M19.500 14.500A8 8 0 1 1 9.500 4.500a6.500 6.500 0 0 0 10 10Z',
+  eye: 'M2.500 12C5 7.500 8.300 5.500 12 5.500S19 7.500 21.500 12C19 16.500 15.700 18.500 12 18.500S5 16.500 2.500 12ZM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6Z',
+  hide: 'M4 4l16 16M9.500 5.800C10.300 5.600 11.100 5.500 12 5.500c3.700 0 7 2 9.500 6.500a17 17 0 0 1-2.700 3.600M6.500 7.300A15 15 0 0 0 2.500 12C5 16.500 8.300 18.500 12 18.500c1.600 0 3.100-.4 4.500-1.200M10 10a3 3 0 0 0 4 4',
+  refresh: 'M19.500 12a7.500 7.500 0 1 1-2.200-5.300L19.500 9M19.500 4v5h-5',
+  out: 'M10 5H5v14h5M14 8l4 4l-4 4M18 12H9',
   picture: 'M4 5h16v14H4ZM4 16l5-5l4 4l3-3l4 4M15 9h.01',
 } as const
 
@@ -41,6 +48,13 @@ export const group = (title: string, ...rows: HTMLElement[]) => h('section', { c
 export const rowLink = (label: string, value: string, href: string) =>
   h('a', { class: 'item', href }, h('span', {}, label), h('span', { class: 'value' }, value), icon('next'))
 
+/** Two or three choices side by side, such as Light and Dark. */
+export const segments = <T extends string>(name: string, options: [T, string, Node?][], chosen: T, pick: (value: T) => unknown) =>
+  h('div', { class: 'segments', role: 'radiogroup', 'aria-label': name }, ...options.map(([value, label, picture]) =>
+    h('label', {}, h('input', { type: 'radio', name, value, checked: value === chosen, onChange: () => pick(value) }), h('span', {}, picture ?? null, label))))
+
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export type Sheet = { close: () => void; el: HTMLDialogElement }
 
 export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[], options: { kind?: string; canClose?: () => boolean; action?: (sheet: Sheet) => HTMLElement } = {}): Sheet {
@@ -48,9 +62,13 @@ export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[
   const sheet: Sheet = {
     el,
     close: () => {
+      if (!el.open) return
       if (el.contains(live)) document.body.append(live)
       el.close()
-      el.remove()
+      // The page works again at once, while the sheet slides back down over it.
+      el.setAttribute('aria-hidden', 'true')
+      el.classList.add('leaving')
+      setTimeout(() => el.remove(), still() ? 0 : 260)
     },
   }
   const ask = () => (options.canClose?.() ?? true) && sheet.close()
@@ -59,7 +77,7 @@ export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[
     ask()
   })
   el.append(
-    h('header', { class: 'sheet-head' }, h('button', { class: 'text', type: 'button', onClick: ask }, options.action ? 'Cancel' : 'Close'), h('h2', {}, title), options.action?.(sheet) ?? h('span')),
+    h('header', { class: 'sheet-head' }, h('button', { class: 'pill cancel', type: 'button', onClick: ask }, options.action ? 'Cancel' : 'Close'), h('h2', {}, title), options.action?.(sheet) ?? h('span')),
     ...build(sheet).filter((x) => x !== null),
   )
   document.body.append(el)
@@ -67,7 +85,8 @@ export function openSheet(title: string, build: (sheet: Sheet) => (Node | null)[
   return sheet
 }
 
-export function confirmSheet(title: string, message: string, yes: string, no = 'Keep it'): Promise<boolean> {
+/** `kind` colors the answer that does something: red for what is lost, green for what is kept. */
+export function confirmSheet(title: string, message: string | string[], yes: string, no = 'Keep it', kind: 'delete' | 'save' = 'delete', picture: Node | null = null): Promise<boolean> {
   return new Promise((answer) => {
     const el = h('dialog', { class: 'alert', 'aria-label': title })
     const done = (value: boolean) => {
@@ -79,8 +98,8 @@ export function confirmSheet(title: string, message: string, yes: string, no = '
       event.preventDefault()
       done(false)
     })
-    el.append(h('h2', {}, title), h('p', {}, message),
-      h('div', { class: 'answers' }, h('button', { type: 'button', onClick: () => done(false) }, no), h('button', { class: 'danger', type: 'button', onClick: () => done(true) }, yes)))
+    el.append(...(picture ? [h('div', { class: 'thumb' }, picture)] : []), h('h2', {}, title), ...[message].flat().map((line) => h('p', {}, line)),
+      h('div', { class: 'answers' }, h('button', { class: 'cancel', type: 'button', onClick: () => done(false) }, no), h('button', { class: kind, type: 'button', onClick: () => done(true) }, yes)))
     document.body.append(el)
     el.showModal()
   })

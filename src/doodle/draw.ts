@@ -2,7 +2,8 @@ import { s } from '../dom.js'
 import type { Scene } from '../scene/parts.js'
 import { act, actOf, doodleWords, weatherOf, weatherShapes, type Pose } from './acts.js'
 import type { Character } from './look.js'
-import { ink, seedOf, straight, type Fill } from './pen.js'
+import { seedOf } from '../seed.js'
+import { ink, straight, type Fill } from './pen.js'
 
 type Mood = Scene['mood'] | 'asleep'
 type Kind = Exclude<Character, 'all'>
@@ -160,12 +161,10 @@ export function moodFace(mood: Scene['mood'], who: Character): SVGElement {
   return s('svg', { viewBox: '18 14 64 64', class: 'doodle', 'aria-hidden': 'true' }, b.body === 'ghost' ? g('translate(50 50) scale(1.9)', [...ink(ROUND, 3, 1.4, 'w'), ...face(mood, 1.4)]) : head({ ...b, R: 20, w: 2.4 }, mood, 3, 50, 52))
 }
 
-/** The picture as an image file, on its own paper. */
-export async function doodleToPng(scene: Scene, seed: string, who: Character): Promise<Blob> {
-  const SIZE = 1200
-  const svg = doodle(scene, seed, { who, size: 'l' })
-  svg.setAttribute('width', String(SIZE))
-  svg.setAttribute('height', String(SIZE))
+/** A drawing as an image that a canvas can use. */
+export async function svgImage(svg: SVGElement, size: number, box?: string): Promise<HTMLImageElement> {
+  svg.setAttribute('width', String(size))
+  svg.setAttribute('height', String(size))
   // Colors live in the page's styles, which an image file does not have, so write them into each shape.
   const holder = s('svg', { width: 0, height: 0, class: 'ruler' }, svg)
   document.body.append(holder)
@@ -174,20 +173,27 @@ export async function doodleToPng(scene: Scene, seed: string, who: Character): P
     for (const name of ['fill', 'stroke', 'opacity', 'stroke-linecap', 'stroke-linejoin']) el.setAttribute(name, look.getPropertyValue(name))
   }
   holder.remove()
-  svg.setAttribute('viewBox', '-6 -6 112 112')
+  if (box) svg.setAttribute('viewBox', box)
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }))
   try {
     const image = new Image()
     image.src = url
     await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = SIZE
-    const pen = canvas.getContext('2d')!
-    pen.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--paper')
-    pen.fillRect(0, 0, SIZE, SIZE)
-    pen.drawImage(image, 0, 0, SIZE, SIZE)
-    return await new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('No image was made'))), 'image/png'))
+    return image
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** The picture as an image file, on its own paper. */
+export async function doodleToPng(scene: Scene, seed: string, who: Character): Promise<Blob> {
+  const SIZE = 1200
+  const image = await svgImage(doodle(scene, seed, { who, size: 'l' }), SIZE, '-6 -6 112 112')
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const pen = canvas.getContext('2d')!
+  pen.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--paper')
+  pen.fillRect(0, 0, SIZE, SIZE)
+  pen.drawImage(image, 0, 0, SIZE, SIZE)
+  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('No image was made'))), 'image/png'))
 }

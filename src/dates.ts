@@ -26,6 +26,17 @@ export const clock = (iso: string) =>
 
 export const length = (seconds: number) => `${Math.floor(seconds / 60)}:${pad(Math.floor(seconds % 60))}`
 
+export function addDays(key: string, by: number) {
+  const d = fromKey(key)
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + by))
+}
+
+/** The seven days, Monday to Sunday, of the week this day is in. */
+export function weekOf(key: string) {
+  const monday = addDays(key, -((fromKey(key).getDay() + 6) % 7))
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+}
+
 export function moveMonth(month: string, by: number) {
   const [y, m] = month.split('-').map(Number)
   return dayKey(new Date(y, m - 1 + by, 1)).slice(0, 7)

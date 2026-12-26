@@ -68,7 +68,7 @@ export async function recordSheet(onSaved: () => void) {
     return
   }
 
-  const finish = h('button', { class: 'main big', type: 'button' }, icon('stop'), 'Stop and save')
+  const finish = h('button', { class: 'main save', type: 'button' }, icon('stop'), 'Stop and save')
   finish.addEventListener('click', () => {
     finish.disabled = true
     note.textContent = 'Saving…'
@@ -81,7 +81,7 @@ export async function recordSheet(onSaved: () => void) {
     open = false
     sheet.close()
   }
-  const sheet = openSheet('Listening', () => [h('div', { class: 'listener' }, doodle(pickScene('', new Date()), 'listening', { who: look().character, size: 'm', moving: true, alone: true })), meter, time, note, finish, h('button', { class: 'quiet', type: 'button', onClick: throwAway }, 'Throw away')], {
+  const sheet = openSheet('Listening', () => [h('div', { class: 'listener' }, doodle(pickScene('', new Date()), 'listening', { who: look().character, size: 'm', moving: true, alone: true })), meter, time, note, finish, h('button', { class: 'pill delete', type: 'button', onClick: throwAway }, 'Throw away')], {
     kind: 'recording',
     canClose: () => (void throwAway(), false),
   })

@@ -12,9 +12,10 @@ import { CALENDARS, CHARACTERS, DESIGNS, PALETTES, designOf, type Calendar, type
 import { MOODS, type Scene } from '../scene/parts.js'
 import { signOut, syncStatus } from '../sync.js'
 import type { Settings } from '../types.js'
-import { accountsView, onlineView, passwordView, signInView } from './account.js'
-import { actionButton, confirmSheet, group, icon, openSheet, rowLink, toast } from './kit.js'
-import { changeLook, loadLook, look, paint } from './theme.js'
+import { accountsView, askSignOut, onlineView, passwordView, signInView } from './account.js'
+import { actionButton, confirmSheet, group, icon, openSheet, rowLink, segments, toast } from './kit.js'
+import { refreshApp } from './refresh.js'
+import { changeLook, changeTheme, loadLook, look, paint, theme } from './theme.js'
 import { lostView, type View } from './views.js'
 
 type KeyName = 'groqKey' | 'googleKey' | 'nvidiaKey'
@@ -39,31 +40,32 @@ const SAMPLE: Cell[] = Array.from({ length: 20 }, (_, i) => ({
 }))
 const CUP = sceneFor('coffee', 'happy', EMPTY)
 
+function refreshRow() {
+  const button = actionButton('Refresh the app', 'Getting the latest version…', refreshApp, 'item')
+  button.append(icon('refresh'))
+  return button
+}
+
+/** Only when it matters: recordings are on this phone and nowhere else. */
+function backupHint(last: string | null, count: number) {
+  const days = last ? (Date.now() - Date.parse(last)) / 86_400_000 : Infinity
+  if (days < 14 || count < 5) return null
+  return h('aside', { class: 'note' }, h('strong', {}, last ? 'Time for a new backup' : 'Your diary has no backup yet'),
+    h('p', {}, 'Your recordings live only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'), h('a', { href: '#/settings/backup' }, 'Back up now'))
+}
+
 async function main(): Promise<View> {
   const [settings, count, copy] = await Promise.all([getSettings(), countEntries(), syncStatus()])
   const ready = SERVICES.filter((x) => settings[x.name])
-  const wipe = async () => {
-    const after = copy.on ? 'The online copy of your words stays. To erase that too, go to Online copy first.' : 'Only a backup can bring them back.'
-    if (!(await confirmSheet(`Delete everything in ${account().name}?`, `${entries(count)}, every recording and your keys will be gone from this phone. ${after}`, 'Delete everything'))) return
-    if (copy.on) await signOut()
-    await deleteEverything()
-    const extra = account().id !== ''
-    forgetAccount()
-    if (extra) {
-      location.hash = '#/'
-      return location.reload()
-    }
-    await loadLook()
-    toast('Everything is deleted from this phone.')
-    location.hash = '#/'
-  }
   return {
     title: 'Settings', tab: 'settings',
     nodes: [
       h('a', { class: 'group who-row', href: '#/settings/online' },
-        h('span', { class: 'row-text' }, h('strong', {}, account().email ?? ''), h('span', { class: 'hint' }, 'Signed in')), icon('next')),
+        h('span', { class: 'row-text' }, h('strong', {}, account().email ?? ''), h('span', { class: 'hint' }, 'Logged in')), icon('next')),
+      backupHint(settings.lastBackupAt, count),
       h('a', { class: 'group design-row', href: '#/settings/design' }, h('span', { class: 'thumb' }, doodle(CUP, 'settings', { who: look().character })),
         h('span', { class: 'row-text' }, h('strong', {}, 'Design'), h('span', { class: 'hint' }, designOf(look())?.name ?? 'Your own mix')), icon('next')),
+      h('div', { class: 'group item' }, h('span', {}, 'Theme'), segments('Theme', [['light', 'Light', icon('sun')], ['dark', 'Dark', icon('moon')]], theme(), changeTheme)),
       group('Writing down your voice',
         rowLink('AI key', ready.length ? ready.map((x) => x.label).join(', ') : 'Not added yet', '#/settings/keys'),
         rowLink('Language you speak', LANGUAGES[settings.language], '#/settings/language')),
@@ -73,7 +75,8 @@ async function main(): Promise<View> {
         rowLink('Backup', settings.lastBackupAt ? shortDay(dayKey(new Date(settings.lastBackupAt))) : 'None yet', '#/settings/backup'),
         rowLink('Saved on this phone', entries(count), '#/settings/saved'),
         rowLink('Privacy', '', '#/settings/privacy')),
-      h('div', { class: 'group' }, h('button', { class: 'item danger', type: 'button', onClick: wipe }, 'Delete everything')),
+      h('div', { class: 'group' }, refreshRow()),
+      h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: askSignOut }, h('span', {}, 'Log out'), icon('out'))),
     ],
   }
 }
@@ -139,7 +142,7 @@ function colorsView(): View {
     [key, PALETTES[key].name, paint(h('span', { class: 'dots' }, h('i', { class: 'd1' }), h('i', { class: 'd2' }), h('i', { class: 'd3' })), key)])
   return {
     title: 'Colors', tab: 'settings', back: DESIGN,
-    nodes: [sample, ticks('Colors', options, look().colors, (value) => changeLook({ colors: value })), note('When your iPhone is in dark mode, the paper turns dark too.')],
+    nodes: [sample, ticks('Colors', options, look().colors, (value) => changeLook({ colors: value })), note('Light and Dark are in Settings, and work with every color.')],
   }
 }
 
@@ -196,7 +199,7 @@ function keyView(service: (typeof SERVICES)[number], settings: Settings): View {
           return
         }
         await store(key, `Your ${service.label} key works.`)
-      }))
+      }, 'main save'))
   }
   if (settings[service.name]) saved(settings[service.name])
   else empty()
@@ -238,9 +241,9 @@ async function backupView(settings: Settings): Promise<View> {
         await saveSettings({ lastBackupAt: new Date().toISOString() })
         last.textContent = `Last backup: ${longDay(dayKey())}`
         sheet.close()
-      }),
+      }, 'main save'),
     ])
-  })
+  }, 'main save')
   return {
     title: 'Backup', tab: 'settings', back: HOME,
     nodes: [
@@ -264,14 +267,32 @@ async function savedView(): Promise<View> {
   }
 }
 
+async function wipe() {
+  const [count, copy] = await Promise.all([countEntries(), syncStatus()])
+  const after = copy.on ? 'The online copy of your words stays. To erase that too, go to Online copy first.' : 'Only a backup can bring them back.'
+  if (!(await confirmSheet(`Delete everything in ${account().name}?`, `${entries(count)}, every recording and your keys will be gone from this phone. ${after}`, 'Delete everything'))) return
+  if (copy.on) await signOut()
+  await deleteEverything()
+  const extra = account().id !== ''
+  forgetAccount()
+  if (extra) {
+    location.hash = '#/'
+    return location.reload()
+  }
+  await loadLook()
+  toast('Everything is deleted from this phone.')
+  location.hash = '#/'
+}
+
 const privacyView = (): View => ({
   title: 'Privacy', tab: 'settings', back: HOME,
   nodes: [
     h('p', {}, 'Recordings and AI keys stay on this phone. Your words are kept on this phone and copied online.'),
     h('p', {}, 'The online copy holds your email, words, moods and doodles in a private database at Neon. Only your password opens it in the app. The owner of the database could read it, and that is you.'),
-    h('p', {}, 'Nothing opens before you sign in. After that, this phone stays signed in, so your phone’s own lock protects the diary. You can delete the online copy at any time in Settings, Online copy.'),
+    h('p', {}, 'Nothing opens before you log in. After that, this phone stays logged in, so your phone’s own lock protects the diary. You can delete the online copy at any time in Settings, Online copy.'),
     h('p', {}, 'To write down a recording, the app sends it to the service whose key you added. Titles and doodles need only the words.'),
     h('p', {}, 'NVIDIA requests pass through this app’s own web address, which does not keep them.'),
+    h('div', { class: 'group' }, h('button', { class: 'item danger', type: 'button', onClick: wipe }, 'Delete everything on this phone')),
   ],
 })
 

@@ -1,6 +1,6 @@
 import { newPicture, processEntry } from '../ai/process.js'
-import { dayKey, isDayKey, shortDay } from '../dates.js'
-import { getDay, letAppChooseScene, moveEntry, patchEntry, saveScene } from '../db.js'
+import { dayKey, fromKey, isDayKey, longDay, monthName, moveMonth, shortDay } from '../dates.js'
+import { daysBetween, getDay, letAppChooseScene, moveEntry, patchEntry, saveScene } from '../db.js'
 import { h } from '../dom.js'
 import { saveWriting } from '../entries.js'
 import { ACT_NAMES, act, actOf, sceneFor } from '../doodle/acts.js'
@@ -11,7 +11,7 @@ import { whenOf } from '../ai/process.js'
 import { feelWords, nice, withFeel } from '../scene/feel.js'
 import type { Entry } from '../types.js'
 import { feelPicker } from './feel.js'
-import { actionButton, confirmSheet, openSheet, toast } from './kit.js'
+import { actionButton, confirmSheet, icon, openSheet, toast } from './kit.js'
 import { look } from './theme.js'
 
 const askToLeave = (changed: () => boolean, close: () => void) => () => {
@@ -36,7 +36,7 @@ export function writeSheet(day: string, onSaved: () => void) {
       me.close()
       toast('Saved on this phone.')
       onSaved()
-    }, 'text strong'),
+    }, 'pill save'),
   })
   words.focus()
 }
@@ -75,7 +75,7 @@ export function editSheet(entry: Entry) {
       me.close()
       toast('Changes saved.')
       if (day.value !== entry.day) location.hash = `#/day/${day.value}`
-    }, 'text strong'),
+    }, 'pill save'),
   })
 }
 
@@ -117,20 +117,36 @@ export async function pictureSheet(day: string) {
       await saveScene({ day, scene: scene(), chosen: true })
       me.close()
       toast('Doodle changed.')
-    }, 'text strong'),
+    }, 'pill save'),
   })
 }
 
-/** For calendars that only show days with an entry: a way to reach a day that was missed. */
-export function otherDaySheet() {
-  const day = h('input', { type: 'date', value: dayKey(), max: dayKey() })
-  const error = h('p', { class: 'error', role: 'alert' })
-  openSheet('Open a day', () => [field('Which day?', day), error], {
-    action: (me) => actionButton('Open', 'Opening…', async () => {
-      error.textContent = !isDayKey(day.value) || day.value > dayKey() ? 'Pick today or an earlier day.' : ''
-      if (error.textContent) return
-      me.close()
-      location.hash = `#/day/${day.value}`
-    }, 'text strong'),
-  })
+/** A small calendar to tap a day in. Days with a story have a dot. */
+export function otherDaySheet(month: string) {
+  const today = dayKey()
+  const title = h('h3', { 'aria-live': 'polite' })
+  const grid = h('div', { class: 'days' })
+  const show = async (to: string) => {
+    month = to
+    const has = new Set((await daysBetween(`${month}-01`, `${month}-31`)).map((d) => d.day))
+    if (month !== to) return
+    const first = fromKey(`${month}-01`)
+    title.textContent = monthName(month)
+    after.disabled = month >= today.slice(0, 7)
+    grid.replaceChildren(...Array.from({ length: new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() }, (_, i) => {
+      const key = `${month}-${String(i + 1).padStart(2, '0')}`
+      const day = h('button', { type: 'button', disabled: key > today, class: has.has(key) ? 'has' : '', 'aria-label': `${longDay(key)}${has.has(key) ? ', has a story' : ''}`, onClick: () => {
+        sheet.close()
+        location.hash = `#/day/${key}`
+      } }, String(i + 1))
+      if (key === today) day.setAttribute('aria-current', 'date')
+      if (!i) day.style.gridColumnStart = String(first.getDay() + 1)
+      return day
+    }))
+  }
+  const before = h('button', { class: 'round', type: 'button', 'aria-label': 'Month before', onClick: () => show(moveMonth(month, -1)) }, icon('back'))
+  const after = h('button', { class: 'round', type: 'button', 'aria-label': 'Month after', onClick: () => show(moveMonth(month, 1)) }, icon('next'))
+  const sheet = openSheet('Open a day', () => [h('div', { class: 'heading' }, before, title, after),
+    h('div', { class: 'days names', 'aria-hidden': 'true' }, ...['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => h('span', {}, x))), grid])
+  void show(month)
 }

@@ -1,4 +1,4 @@
-// The server on this computer, for `npm run dev` and the tests. Its database lives in memory and is gone afterwards.
+// The server on this computer, for `npm run dev` and the tests. Its database lives in memory and is gone afterwards, unless LOCAL_DB is set.
 import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { POST as account } from '../api/account.js'
@@ -13,7 +13,8 @@ export async function start() {
   process.env.SETUP_CODE_HASH = createHash('sha256').update(TEST_CODE.replaceAll('-', '')).digest('hex')
   // Every browser test makes its own account.
   process.env.MAX_ACCOUNTS ??= '1000'
-  const pg = new PGlite()
+  // LOCAL_DB is a folder, for a local copy that keeps its accounts after a restart.
+  const pg = new PGlite(process.env.LOCAL_DB)
   const db: Db = (...list) => pg.transaction(async (tx) => {
     const results: Row[][] = []
     for (const [sql, values] of list) results.push((await tx.query<Row>(sql, values)).rows)

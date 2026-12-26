@@ -1,5 +1,6 @@
-import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, patchEntry, saveScene } from '../db.js'
-import { fromKey } from '../dates.js'
+import { announce, entriesOn, findEntries, getAudio, getDay, getEntry, getSettings, patchEntry, saveScene, saveSummary } from '../db.js'
+import { clock, fromKey } from '../dates.js'
+import { seedOf } from '../seed.js'
 import { withFeel } from '../scene/feel.js'
 import { pickScene, pickTitle } from '../scene/pick.js'
 import type { Entry, Problem, Settings } from '../types.js'
@@ -34,6 +35,9 @@ async function hear(entry: Entry, settings: Settings): Promise<Heard> {
   ])
 }
 
+/** Changes when a log is added, removed or rewritten. */
+export const wordsOf = (entries: Entry[]) => entries.filter((e) => e.text).map((e) => `${e.id}:${e.text.length}:${seedOf(e.text)}`).join(' ')
+
 export const whenOf = (entry: Pick<Entry, 'day' | 'createdAt'>) => {
   const made = new Date(entry.createdAt)
   const day = fromKey(entry.day)
@@ -43,9 +47,9 @@ export const whenOf = (entry: Pick<Entry, 'day' | 'createdAt'>) => {
 
 async function describe(entry: Entry, settings: Settings) {
   const all = await entriesOn(entry.day)
-  const others = all.filter((e) => e.id !== entry.id).map((e) => e.text).filter(Boolean).join('\n')
+  const others = all.filter((e) => e.id !== entry.id && e.text).map((e) => `${clock(e.createdAt)}: ${e.text}`).join('\n')
   const fallback = pickScene(`${entry.text}\n${others}`, whenOf(entry))
-  const text = userText(entry.text, others, fallback.sky)
+  const text = userText(`${clock(entry.createdAt)}: ${entry.text}`, others, fallback.sky)
   const read = (answer: string): Description => readDescription(answer, fallback)
   let result: Description
   let problem: Problem | null = null
@@ -59,9 +63,11 @@ async function describe(entry: Entry, settings: Settings) {
     // A picture and title always appear. Only problems that pass by themselves are tried again later.
     const why = error instanceof AiError ? error.problem : 'failed'
     if (why === 'offline' || why === 'limit') problem = why
-    result = { title: pickTitle(entry.text), scene: fallback }
+    result = { title: pickTitle(entry.text), summary: '', scene: fallback }
   }
   await saveScene({ day: entry.day, scene: withFeel(result.scene, all.map((e) => e.feel)), chosen: false })
+  // Made from the words as they were sent, so a summary of older words is never shown.
+  if (result.summary && others) await saveSummary(entry.day, { text: result.summary, of: wordsOf(all.map((e) => (e.id === entry.id ? entry : e))) })
   await patchEntry(entry.id, (now) => ({
     title: now.titleByYou ? now.title : result.title,
     // If the words or day changed while the AI was thinking, go again with the new ones.

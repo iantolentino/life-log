@@ -37,7 +37,7 @@ None has been checked for trademarks or existing apps yet.
 3. Day: picture, title, player, words, edit, delete
 4. Month
 5. Find
-6. Settings: keys, language, backup, delete everything
+6. Settings: keys, language, backup, refresh. Delete everything is inside Privacy
 
 ## States to design for
 

@@ -96,7 +96,7 @@ export async function describeWithGroq(key: string, text: string) {
     body: JSON.stringify({
       model: 'openai/gpt-oss-20b',
       reasoning_effort: 'low',
-      max_completion_tokens: 1200,
+      max_completion_tokens: 1600,
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
       response_format: { type: 'json_schema', json_schema: { name: 'diary_picture', strict: true, schema: SCHEMA } },
     }),

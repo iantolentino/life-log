@@ -33,7 +33,10 @@ export type Entry = {
 export type Audio = { id: string; type: string; data: ArrayBuffer }
 
 /** `updatedAt` is missing on days from before the database existed. */
-export type Day = { day: string; scene: Scene; chosen: boolean; updatedAt?: string }
+export type Day = { day: string; scene: Scene; chosen: boolean; updatedAt?: string; summary?: Summary }
+
+/** The AI's few words about a day with several logs. `of` says which words it was made from. It stays on this phone. */
+export type Summary = { text: string; of: string }
 
 export type Settings = {
   groqKey: string

@@ -118,10 +118,10 @@ const WORDS: Record<string, string> = {
   wrong: 'That email and password do not match. Check both and try again.',
   'too-many': 'Too many tries. Wait 15 minutes, then try again.',
   'wrong-code': 'That setup code is not right. Copy it again from the file on your computer.',
-  'email-taken': 'That email already has an account. Sign in instead.',
+  'email-taken': 'That email already has an account. Log in instead.',
   'bad-email': 'Type your whole email address.',
   'wrong-old': 'The current password is not right.',
-  'signed-out': 'You were signed out. Sign in again first.',
+  'signed-out': 'You were logged out. Log in again first.',
   'no-account': 'There is no account with that email.',
   'short-password': 'Use at least 10 characters. A short sentence works well.',
 }
@@ -181,7 +181,7 @@ export async function syncStatus() {
   if (!state) return { on: false, short: 'Off', long: (await countEntries()) ? 'The words in this diary are only on this phone.' : 'Nothing to copy yet.', copiedAt: null, waiting: 0 }
   const waiting = await countChanges()
   const things = `${waiting} ${waiting === 1 ? 'change' : 'changes'} waiting`
-  const [short, long] = state.problem === 'signed-out' ? ['Sign in again', 'You were signed out. Sign in again to go on copying. Nothing is lost.']
+  const [short, long] = state.problem === 'signed-out' ? ['Log in again', 'You were logged out. Log in again to go on copying. Nothing is lost.']
     : busy ? ['Copying…', 'Copying now…']
     : !navigator.onLine ? [waiting ? things : 'Offline', 'You are offline. Copying starts again by itself.']
     : state.problem ? [things, 'The database did not answer. The app tries again by itself.']

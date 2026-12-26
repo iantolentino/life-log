@@ -2,7 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from '
 import { storageName } from './accounts.js'
 import { FIRST_LOOK } from './doodle/look.js'
 import type { DayRecord, EntryRecord } from './records.js'
-import type { Audio, Day, Entry, Settings } from './types.js'
+import type { Audio, Day, Entry, Settings, Summary } from './types.js'
 
 interface Schema extends DBSchema {
   entries: { key: string; value: Entry; indexes: { day: string; createdAt: string } }
@@ -142,9 +142,18 @@ export async function saveScene(day: Day) {
   const hasEntries = await tx.objectStore('entries').index('day').count(day.day)
   // A picture the user picked stays until the user changes it.
   if (hasEntries && (day.chosen || !old?.chosen)) {
-    await tx.objectStore('days').put(stamped(day, old))
+    await tx.objectStore('days').put(stamped({ ...(old?.summary && { summary: old.summary }), ...day }, old))
     note(tx, `d:${day.day}`)
   }
+  await tx.done
+  changed()
+}
+
+/** Only on this phone, so nothing has to be copied. */
+export async function saveSummary(day: string, summary: Summary) {
+  const tx = (await db()).transaction('days', 'readwrite')
+  const old = await tx.store.get(day)
+  if (old) await tx.store.put({ ...old, summary })
   await tx.done
   changed()
 }
@@ -309,7 +318,7 @@ export async function takeIn(records: EntryRecord[], days: DayRecord[]) {
     const mine = await tx.objectStore('days').get(day.day)
     if (mine?.updatedAt && mine.updatedAt >= day.updatedAt) continue
     any = true
-    void tx.objectStore('days').put(day)
+    void tx.objectStore('days').put({ ...(mine?.summary && { summary: mine.summary }), ...day })
   }
   await tx.done
   return any

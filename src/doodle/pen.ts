@@ -40,9 +40,3 @@ export function ink(d: string, seed: number, width: number, fill: Fill = null, t
 }
 export const straight = (d: string, width: number, tone: 'ink' | 'pale' = 'ink') => s('path', { class: `${tone} fn`, d, 'stroke-width': n(width) })
 
-/** A number from any text, for picking a shake or a tilt. */
-export function seedOf(text: string) {
-  let a = 2166136261
-  for (const c of text) a = Math.imul(a ^ c.charCodeAt(0), 16777619)
-  return (a >>> 0) % 997
-}

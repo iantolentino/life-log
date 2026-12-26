@@ -5,7 +5,7 @@ A private voice diary. Talk about your day, and the app writes it down, names it
 ## How it works
 
 - Entries, recordings and keys are stored on the phone first (IndexedDB). Several accounts can share a phone, each with its own diary.
-- Nothing opens before signing in. After that, the words, moods and doodles are also copied to a Postgres database. Recordings and keys are not.
+- Nothing opens before logging in. After that, the words, moods and doodles are also copied to a Postgres database. Recordings and keys are not.
 - Speech to text, titles and picture choices use your own free key from Groq or Google. NVIDIA can do titles and pictures only.
 - Pictures are drawn by code from a small set of pieces in `src/scene`. The AI only picks which pieces to use. Without a key, words in the entry choose them.
 - Backups are one file, saved from Settings.

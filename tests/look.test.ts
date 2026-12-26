@@ -24,6 +24,9 @@ describe('designs', () => {
     expect(cleanLook(undefined)).toEqual(FIRST_LOOK)
     expect(cleanLook({ calendar: 'toString', character: 'cat', colors: 7 })).toEqual(FIRST_LOOK)
   })
+  it('looks different in light and dark, whatever the colors', () => {
+    for (const key of Object.keys(PALETTES) as Colors[]) expect(shades(key, true).paper, key).not.toBe(shades(key, false).paper)
+  })
   it('has 16 different ready-made designs', () => {
     expect(new Set(DESIGNS.map((d) => d.calendar + d.character + d.colors)).size).toBe(16)
   })
@@ -35,6 +38,7 @@ describe('designs', () => {
         expect(contrast(vars['--soft'], vars[ground]), `${key} soft on ${ground}, night ${night}`).toBeGreaterThan(4.5)
         expect(contrast(vars['--danger'], vars[ground]), `${key} danger on ${ground}, night ${night}`).toBeGreaterThan(4.5)
       }
+      for (const [text, ground] of [['--on-save', '--save'], ['--on-danger', '--danger'], ['--danger', '--danger-wash'], ['--ink', '--calm']]) expect(contrast(vars[text], vars[ground]), `${key} ${text} on ${ground}, night ${night}`).toBeGreaterThan(4.5)
     }
   })
 })

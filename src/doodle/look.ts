@@ -99,22 +99,28 @@ export function shades(key: Colors, night: boolean) {
   const p: Palette = PALETTES[key]
   const tints = p.tints ?? PASTEL
   const isDark = light(p.paper) < 0.2
-  const paper = night && !isDark ? mix(p.ink, '#0b0e10', 0.55) : p.paper
+  const paper = night && !isDark ? mix(p.ink, '#0b0e10', 0.55) : night ? mix(p.paper, '#0b0e10', 0.5) : p.paper
   const flip = night && !isDark
+  // A palette on dark paper already gets one step darker at night.
+  const dim = (hex: string) => (night && isDark ? mix(hex, '#0b0e10', 0.5) : hex)
+  const darkPage = night || isDark
+  const danger = darkPage ? '#ffb3aa' : '#a3261f'
   const ink = flip ? mix(p.paper, '#e8e8e4', 0.4) : p.ink
   const [font, size] = FONTS[p.font]
   return {
     paper, ink, size, block: Boolean(p.block),
     vars: {
       '--paper': paper, '--ink': ink, '--font': font,
-      '--skin': flip ? mix(paper, ink, 0.07) : p.skin,
-      '--accent': flip ? mix(p.accent, paper, 0.18) : p.accent,
-      '--alt': flip ? mix(p.alt, paper, 0.25) : p.alt,
-      '--wash': flip ? mix(paper, p.accent, 0.2) : p.wash,
-      '--card': isDark ? p.wash : flip ? mix(paper, ink, 0.07) : p.skin === paper ? mix(paper, ink, 0.045) : p.skin,
+      '--skin': flip ? mix(paper, ink, 0.07) : dim(p.skin),
+      '--accent': flip ? mix(p.accent, paper, 0.18) : dim(p.accent),
+      '--alt': flip ? mix(p.alt, paper, 0.25) : dim(p.alt),
+      '--wash': flip ? mix(paper, p.accent, 0.2) : dim(p.wash),
+      '--card': isDark ? dim(p.wash) : flip ? mix(paper, ink, 0.07) : p.skin === paper ? mix(paper, ink, 0.045) : p.skin,
       '--soft': mix(ink, paper, 0.2), '--line': mix(ink, paper, 0.82),
-      '--danger': night || isDark ? '#ffb3aa' : '#a3261f',
-      ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`--t${i}`, flip ? mix(tints[i % tints.length], paper, 0.72) : tints[i % tints.length]])),
+      '--danger': danger, '--on-danger': darkPage ? '#3a0d09' : '#ffffff', '--danger-wash': mix(paper, danger, 0.14),
+      '--save': darkPage ? '#93d8b3' : '#1f6b4a', '--on-save': darkPage ? '#0c2418' : '#ffffff',
+      '--calm': mix(paper, ink, 0.12),
+      ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`--t${i}`, flip ? mix(tints[i % tints.length], paper, 0.72) : dim(tints[i % tints.length])])),
     } as Record<string, string>,
   }
 }

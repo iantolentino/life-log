@@ -2,8 +2,12 @@ import { account, accounts, addAccount, changeAccount, openAccount, storageName 
 import { clock, dayKey, longDay } from '../dates.js'
 import { countEntries, getSettings, giveSettings } from '../db.js'
 import { h } from '../dom.js'
+import { sceneFor } from '../doodle/acts.js'
+import { doodle } from '../doodle/draw.js'
+import { betterEmail, isEmail } from '../email.js'
 import { canVouch, changePassword, inWords, OnlineError, onSync, removeOnline, signIn, signOut, sync, syncStatus, type SignIn } from '../sync.js'
 import { actionButton, confirmSheet, icon, openSheet, rowLink, toast } from './kit.js'
+import { look } from './theme.js'
 import { safariHint, type View } from './views.js'
 
 const HOME = { href: '#/settings', label: 'Settings' }
@@ -24,7 +28,7 @@ const askName = (title: string, start: string, button: string, use: (name: strin
       if (error.textContent) return input.focus()
       await use(name)
       me.close()
-    }, 'text strong'),
+    }, 'pill save'),
   })
   input.focus()
 }
@@ -51,9 +55,25 @@ export function accountsView(): View {
       list,
       h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: add }, 'Add account'), h('button', { class: 'item', type: 'button', onClick: rename }, `Rename ${now.name}`)),
       note('Each account has its own email, password, diary, design and backup. Tap a name to open it.'),
-      note('Anyone who can unlock this phone can open the accounts that are signed in on it.'),
+      note('Anyone who can unlock this phone can open the accounts that are logged in on it.'),
     ],
   }
+}
+
+export async function askSignOut() {
+  // The last changes go online first, so signing in on another phone shows everything.
+  if (navigator.onLine && (await syncStatus()).waiting) await sync()
+  const [{ waiting }, count] = await Promise.all([syncStatus(), countEntries()])
+  const sleepy = doodle(sceneFor('sleep', 'calm', { sky: 'night', weather: 'clear', place: 'home', things: [], mood: 'calm' }), 'bye', { who: look().character, alone: true })
+  const yes = await confirmSheet('Log out?', [
+    `You are logged in as ${account().email}.`,
+    count ? `Your ${count === 1 ? 'entry stays' : `${count} entries stay`} safe on this phone, but the diary is locked until you log in again with your password.` : 'You need your password to open the diary again.',
+    ...(waiting ? ['Some changes are not copied online yet. They are copied after you log in again.'] : []),
+  ], 'Log out', 'Stay logged in', 'delete', sleepy)
+  if (!yes) return
+  await signOut()
+  toast('You are logged out.')
+  goTo('#/')
 }
 
 export async function onlineView(): Promise<View> {
@@ -64,21 +84,15 @@ export async function onlineView(): Promise<View> {
     const when = now.copiedAt ? `${dayKey(new Date(now.copiedAt)) === dayKey() ? 'Today' : longDay(dayKey(new Date(now.copiedAt)))}, ${clock(now.copiedAt)}` : 'Not yet'
     box.replaceChildren(
       h('p', { role: 'status' }, now.long),
-      h('div', { class: 'group' }, fact('Signed in as', account().email ?? ''), fact('Last copied', when), fact('Changes waiting', String(now.waiting))),
+      h('div', { class: 'group' }, fact('Logged in as', account().email ?? ''), fact('Last copied', when), fact('Changes waiting', String(now.waiting))),
       actionButton('Copy now', 'Copying…', async () => {
         if (!navigator.onLine) return toast('You are offline. Copying starts again by itself.')
         await sync()
       }))
   }
   await show()
-  const stop = onSync(() => (box.isConnected || !location.hash.endsWith('/online') ? void (box.isConnected ? show() : stop()) : undefined))
-  const leave = async () => {
-    const waiting = (await syncStatus()).waiting
-    if (!(await confirmSheet('Sign out?', `You need the internet, your email and your password to open the diary again.${waiting ? ' Some changes are not copied yet. They stay on this phone.' : ''}`, 'Sign out', 'Stay'))) return
-    await signOut()
-    toast('Signed out.')
-    goTo('#/')
-  }
+  // The page may still be sliding in when copying ends, so it listens before it is on the screen too.
+  const stop = onSync(() => void (box.isConnected || location.hash.endsWith('/online') ? show() : stop()))
   const remove = async () => {
     if (!(await confirmSheet('Delete the online copy?', 'The online account and all its words are erased for good. The diary stays on this phone, but it only opens after you create a new account. That needs the setup code.', 'Delete copy'))) return
     try {
@@ -92,17 +106,56 @@ export async function onlineView(): Promise<View> {
   return {
     title: 'Online copy', tab: 'settings', back: HOME,
     nodes: [box, note('Only words, moods and doodles are copied. Recordings and AI keys stay on this phone.'),
-      h('div', { class: 'group' }, rowLink('Change password', '', '#/settings/password'), h('button', { class: 'item', type: 'button', onClick: leave }, 'Sign out'), h('button', { class: 'item danger', type: 'button', onClick: remove }, 'Delete the online copy'))],
+      h('div', { class: 'group' }, rowLink('Change password', '', '#/settings/password'), h('button', { class: 'item danger', type: 'button', onClick: remove }, 'Delete the online copy'))],
   }
 }
 
 const field = (label: string, input: HTMLElement, hint?: string) => h('label', { class: 'field' }, h('span', {}, label), input, hint ? h('small', {}, hint) : null)
+
+let fields = 0
+/** A password with an eye that shows what was typed. */
+function secretField(label: string, input: HTMLInputElement, hint?: string) {
+  input.id = `secret-${++fields}`
+  const eye = h('button', { class: 'round', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false' }, icon('eye'))
+  eye.addEventListener('click', () => {
+    const show = input.type === 'password'
+    input.type = show ? 'text' : 'password'
+    eye.setAttribute('aria-pressed', String(show))
+    eye.replaceChildren(icon(show ? 'hide' : 'eye'))
+    input.focus()
+  })
+  if (hint) input.setAttribute('aria-describedby', `${input.id}-hint`)
+  return h('div', { class: 'field' }, h('label', { for: input.id }, label), h('div', { class: 'inside' }, input, eye), hint ? h('small', { id: `${input.id}-hint` }, hint) : null)
+}
+
+/** An email that says so when it is not finished, and spots the usual slips. */
+function emailField(input: HTMLInputElement) {
+  input.id = `email-${++fields}`
+  const says = h('small', { role: 'status' })
+  const tick = h('span', { class: 'ok', hidden: true }, icon('check'))
+  let shown = ''
+  const check = (finished: boolean) => {
+    const email = input.value.trim()
+    const better = betterEmail(email)
+    // Drawn again only when it changes. A button replaced under a finger would miss the tap.
+    if (better && shown === better) return
+    shown = better ?? ''
+    tick.hidden = !isEmail(email) || better !== null
+    says.replaceChildren(...(better ? ['Did you mean ', h('button', { class: 'link', type: 'button', onClick: () => ((input.value = better), check(true)) }, better), '?']
+      : finished && email && !isEmail(email) ? ['This email is not complete. It should look like name@gmail.com.'] : []))
+  }
+  input.addEventListener('input', () => check(false))
+  input.addEventListener('blur', () => check(true))
+  check(false)
+  return h('div', { class: 'field' }, h('label', { for: input.id }, 'Email'), h('div', { class: 'inside' }, input, tick), says)
+}
+
 const MIN = 10
 const TOO_SHORT = `Use at least ${MIN} characters. A short sentence works well.`
 
 const FORMS = {
-  create: { title: 'Create an account', button: 'Create account', busy: 'Creating…' },
-  signin: { title: 'Sign in', button: 'Sign in', busy: 'Signing in…' },
+  create: { title: 'Register', button: 'Register', busy: 'Registering…' },
+  signin: { title: 'Log in', button: 'Log in', busy: 'Logging in…' },
   reset: { title: 'New password', button: 'Save new password', busy: 'Saving…' },
 }
 
@@ -119,18 +172,18 @@ export async function signInView(kind: SignIn['do'], door = true): Promise<View>
   codeField.hidden = !needsCode
   const submit = actionButton(words.button, words.busy, async () => {
     const wanted = email.value.trim().toLowerCase()
-    error.textContent = !wanted ? 'Type your email.' : !password.value ? 'Type your password.' : kind !== 'signin' && password.value.length < MIN ? TOO_SHORT : needsCode && !code.value.trim() ? 'Type the setup code.' : ''
+    error.textContent = !wanted ? 'Type your email.' : !isEmail(wanted) ? 'Check your email. It should look like name@gmail.com.' : !password.value ? 'Type your password.' : kind !== 'signin' && password.value.length < MIN ? TOO_SHORT : needsCode && !code.value.trim() ? 'Type the setup code.' : ''
     if (error.textContent) return
     // Two people's diaries must never be mixed, so another email gets a diary of its own on this phone.
     const mine = account().email
     let apart = mine ? mine !== wanted : accounts().some((a) => a.email === wanted)
     if (!mine && !apart && count && kind !== 'create') {
-      apart = !(await confirmSheet(`Add this diary to ${wanted}?`, `The ${count === 1 ? 'entry' : `${count} entries`} on this phone can join the diary of ${wanted}, or stay in a diary of their own.`, 'Join them', 'Keep apart'))
+      apart = !(await confirmSheet(`Add this diary to ${wanted}?`, `The ${count === 1 ? 'entry' : `${count} entries`} on this phone can join the diary of ${wanted}, or stay in a diary of their own.`, 'Join them', 'Keep apart', 'save'))
     }
     try {
       await signIn({ do: kind, email: wanted, password: password.value, ...(needsCode && { code: code.value }) }, apart)
       if (apart) return
-      toast('You are signed in.')
+      toast('You are logged in.')
       goTo('#/')
     } catch (problem) {
       error.textContent = inWords(problem)
@@ -143,19 +196,17 @@ export async function signInView(kind: SignIn['do'], door = true): Promise<View>
     }
   })
   submit.setAttribute('type', 'submit')
-  const form = h('form', { class: 'stack' }, field('Email', email),
-    field(kind === 'signin' ? 'Password' : 'New password', password, kind === 'signin' ? undefined : TOO_SHORT),
+  const form = h('form', { class: 'stack', novalidate: '' }, emailField(email),
+    secretField(kind === 'signin' ? 'Password' : 'New password', password, kind === 'signin' ? undefined : TOO_SHORT),
     codeField, error, submit)
   form.addEventListener('submit', (event) => event.preventDefault())
   const others = door ? accounts().filter((a) => a.online && a.id !== account().id) : []
-  const link = (label: string, href: string) => h('a', { class: 'quiet button', href }, label)
   return {
-    title: words.title, tab: 'settings', door, back: !door ? ONLINE : kind === 'signin' ? undefined : { href: '#/', label: 'Sign in' },
+    title: words.title, tab: 'settings', door, back: !door ? ONLINE : kind === 'signin' ? undefined : { href: '#/', label: 'Log in' },
     nodes: [
       door && kind === 'signin' && safariHint(),
-      door && kind === 'signin' && h('p', {}, count ? `Your ${count === 1 ? 'entry is' : `${count} entries are`} safe on this phone. Sign in to open your diary.` : 'Lifelog is a private voice diary. Sign in to open yours.'),
       form,
-      kind === 'signin' && h('div', { class: 'center' }, link('Create an account', '#/settings/create'), link('I forgot my password', '#/settings/reset')),
+      kind === 'signin' && h('div', { class: 'heading' }, h('a', { class: 'pill register button', href: '#/settings/create' }, 'Register'), h('a', { class: 'quiet button', href: '#/settings/reset' }, 'Forgot password')),
       ...others.map((a) => h('button', { class: 'plain', type: 'button', onClick: () => openAccount(a.id) }, `Open ${a.name}`)),
     ],
   }
@@ -170,14 +221,14 @@ export function passwordView(): View {
     if (error.textContent) return
     try {
       await changePassword(old.value, fresh.value)
-      toast('Password changed. Other phones are signed out.')
+      toast('Password changed. Other phones are logged out.')
       goTo(ONLINE.href)
     } catch (problem) {
       error.textContent = inWords(problem)
     }
   })
   save.setAttribute('type', 'submit')
-  const form = h('form', { class: 'stack' }, h('input', { type: 'email', class: 'hidden', autocomplete: 'username', value: account().email ?? '' }), field('Current password', old), field('New password', fresh, TOO_SHORT), error, save)
+  const form = h('form', { class: 'stack' }, h('input', { type: 'email', class: 'hidden', autocomplete: 'username', value: account().email ?? '' }), secretField('Current password', old), secretField('New password', fresh, TOO_SHORT), error, save)
   form.addEventListener('submit', (event) => event.preventDefault())
-  return { title: 'Change password', tab: 'settings', back: ONLINE, nodes: [form, h('div', { class: 'center' }, h('a', { class: 'quiet button', href: '#/settings/reset' }, 'I forgot my password'))] }
+  return { title: 'Change password', tab: 'settings', back: ONLINE, nodes: [form, h('div', { class: 'center' }, h('a', { class: 'quiet button', href: '#/settings/reset' }, 'Forgot password'))] }
 }

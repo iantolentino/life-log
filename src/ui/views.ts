@@ -1,14 +1,17 @@
-import { clock, dayKey, isDayKey, longDay, monthName, moveMonth, fromKey } from '../dates.js'
-import { daysBetween, entriesBetween, entriesOn, findEntries, getDay, getSettings, countEntries } from '../db.js'
+import { addDays, clock, dayKey, isDayKey, longDay, monthName, moveMonth, fromKey } from '../dates.js'
+import { daysBetween, entriesBetween, entriesOn, findEntries, getDay } from '../db.js'
 import { h } from '../dom.js'
 import { calendar, type Cell } from '../doodle/calendars.js'
 import { doodle, doodleToPng } from '../doodle/draw.js'
 import { feelWords } from '../scene/feel.js'
 import { pickScene } from '../scene/pick.js'
+import { working, wordsOf } from '../ai/process.js'
 import { giveFile } from '../backup.js'
+import type { Day, Entry } from '../types.js'
 import { otherDaySheet, pictureSheet, writeSheet } from './edit.js'
 import { entryCard, entryRow } from './entry.js'
 import { actionButton, icon } from './kit.js'
+import { shareMonth, shareWeek } from './share.js'
 import { look } from './theme.js'
 
 export type View = { title: string; tab: string; nodes: (Node | null | false)[]; back?: { href: string; label: string }; tools?: Node[]; /** On a tablet, the first part sits beside the rest. */ split?: number; /** The sign-in pages: no tabs, nothing else to open. */ door?: boolean }
@@ -27,18 +30,35 @@ const installHint = () => h('aside', { class: 'note' },
 
 export const safariHint = () => (onIphone && !installed ? installHint() : null)
 
-async function backupHint() {
-  const { lastBackupAt } = await getSettings()
-  const days = lastBackupAt ? (Date.now() - Date.parse(lastBackupAt)) / 86_400_000 : Infinity
-  if (days < 14 || (await countEntries()) < 5) return null
-  return h('aside', { class: 'note' }, h('strong', {}, lastBackupAt ? 'Time for a new backup' : 'Your diary has no backup yet'),
-    h('p', {}, 'Your recordings live only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'), h('a', { href: '#/settings/backup' }, 'Back up in Settings'))
+/** A day with several logs, told in one or two sentences. Without the AI, the titles do that. */
+function inShort(day: Day | undefined, entries: Entry[]) {
+  if (entries.length < 2) return null
+  const written = day?.summary?.of === wordsOf(entries) ? day.summary.text : null
+  const busy = !written && entries.some((e) => working.has(e.id))
+  const titles = entries.map((e) => e.title)
+  return h('section', { class: 'note', 'aria-label': 'Your day in short' }, h('strong', {}, 'Your day in short'),
+    h('p', { class: busy ? 'busy' : '' }, busy ? 'Reading all your logs…' : written ?? `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}.`),
+    h('p', { class: 'hint' }, `From ${entries.length} logs`))
+}
+
+/** The six days before today, each one a way in, even when it is empty. */
+async function pastDays(today: string) {
+  const keys = [6, 5, 4, 3, 2, 1].map((by) => addDays(today, -by))
+  const [days, entries] = await Promise.all([daysBetween(keys[0], today), entriesBetween(keys[0], keys[5])])
+  const scenes = new Map(days.map((d) => [d.day, d.scene]))
+  const picture = (key: string) => (scenes.has(key) ? doodle(scenes.get(key)!, key, { who: look().character }) : null)
+  const newest = entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).sort((a, b) => b.day.localeCompare(a.day))
+  return h('section', { class: 'section' },
+    h('div', { class: 'heading' }, h('h2', {}, 'Past 6 days'),
+      days.length > 0 && h('button', { class: 'pill cancel', type: 'button', 'aria-label': 'Share your week', onClick: shareWeek }, icon('share'), 'Share week')),
+    h('div', { class: 'past' }, ...keys.map((key) => h('a', { href: `#/day/${key}`, 'aria-label': `${longDay(key)}${scenes.has(key) ? '' : ', empty'}` },
+      h('span', { class: 'hint' }, fromKey(key).toLocaleDateString('en-GB', { weekday: 'short' })), h('span', { class: `spot ${scenes.has(key) ? '' : 'none'}` }, picture(key)), h('b', {}, String(fromKey(key).getDate()))))),
+    newest.length > 0 && h('div', { class: 'group' }, ...newest.map((e) => entryRow(e, picture(e.day)))))
 }
 
 export async function todayView(): Promise<View> {
   const today = dayKey()
-  const [day, entries, recent, backup] = await Promise.all([getDay(today), entriesOn(today), findEntries((e) => e.day < today, 6), backupHint()])
-  const rows = await Promise.all(recent.map(async (e) => entryRow(e, await thumb(e.day))))
+  const [day, entries, past] = await Promise.all([getDay(today), entriesOn(today), pastDays(today)])
   const who = look().character
   return {
     title: 'Today', tab: 'today', split: 5,
@@ -48,10 +68,10 @@ export async function todayView(): Promise<View> {
       day ? h('a', { class: 'stage', href: `#/day/${today}`, 'aria-label': 'Open today' }, doodle(day.scene, today, { who, size: 'l', moving: true, label: true }))
         : h('div', { class: 'stage' }, doodle(pickScene('', new Date()), today, { who, size: 'l', moving: true, alone: true })),
       !entries.length && h('p', { class: 'lead' }, 'How was your day? Tap the microphone and talk. A doodle of your day appears here.'),
-      h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: () => writeSheet(dayKey(), () => {}) }, icon('pen'), 'Write instead')),
+      h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: () => writeSheet(dayKey(), () => {}) }, icon('pen'), entries.length ? 'Write more' : 'Write instead')),
+      inShort(day, entries),
       ...entries.map(entryCard),
-      backup,
-      rows.length > 0 && h('section', { class: 'section' }, h('h2', {}, 'Earlier'), h('div', { class: 'group' }, ...rows)),
+      past,
     ],
   }
 }
@@ -78,7 +98,7 @@ export async function monthView(month: string): Promise<View> {
     nodes: [
       days.length || showsAll ? calendar(kind, look().character, cells, first.getDay()) : h('div', { class: 'stage small' }, doodle(pickScene('', new Date()), month, { who: look().character, size: 'm', moving: true, alone: true })),
       h('p', { class: 'hint center' }, days.length ? `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story` : month === today.slice(0, 7) ? 'No entries yet this month. Your first doodle will show up here.' : 'No entries in this month.'),
-      h('div', { class: 'center' }, h('button', { class: 'quiet', type: 'button', onClick: otherDaySheet }, icon('month'), 'Open another day')),
+      h('div', { class: 'center' }, days.length > 0 && h('button', { class: 'pill cancel', type: 'button', onClick: () => shareMonth(month) }, icon('share'), 'Share month'), h('button', { class: 'quiet', type: 'button', onClick: () => otherDaySheet(month) }, icon('month'), 'Open another day')),
     ],
   }
 }
@@ -94,6 +114,7 @@ export async function dayView(day: string): Promise<View> {
       found ? h('div', { class: 'center' },
         h('button', { class: 'quiet', type: 'button', onClick: () => pictureSheet(day) }, icon('picture'), 'Change doodle'),
         actionButton('Save as photo', 'Making it…', async () => void (await giveFile(await doodleToPng(found.scene, day, who), `lifelog-${day}.png`)), 'quiet')) : null,
+      inShort(found, entries),
       ...entries.map(entryCard),
       !entries.length && h('p', { class: 'lead' }, 'Nothing saved for this day yet.'),
       h('div', { class: 'center' }, h('button', { class: entries.length ? 'quiet' : 'main', type: 'button', onClick: () => writeSheet(day, () => {}) }, icon('pen'), entries.length ? 'Write more' : 'Write about this day')),

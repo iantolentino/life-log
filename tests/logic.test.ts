@@ -44,6 +44,10 @@ describe('reading an AI answer', () => {
     const { scene } = readDescription('{"title":"Hi","sky":"<script>","place":"moon","things":["dragon","cat","cat","dog","cup","book"],"mood":1}', plain)
     expect(scene).toEqual({ ...plain, things: ['cat', 'dog', 'cup'] })
   })
+  it('keeps a short summary of the day, and works without one', () => {
+    expect(readDescription('{"title":"Hi","summary":" I cooked.\\n Then I slept. "}', plain).summary).toBe('I cooked. Then I slept.')
+    expect(readDescription('{"title":"Hi","summary":7}', plain).summary).toBe('')
+  })
   it('refuses an answer with no title', () => {
     expect(() => readDescription('{"title":"  "}', plain)).toThrow()
     expect(() => readDescription('I cannot do that', plain)).toThrow()

@@ -17,7 +17,8 @@ import { h } from './dom.js'
 import { saveRecording } from './entries.js'
 import { unfinishedRecording } from './recorder.js'
 import { isPlaying, onQuiet, stopPlaying } from './ui/entry.js'
-import { icon, toast } from './ui/kit.js'
+import { icon, still, toast } from './ui/kit.js'
+import { sayRefreshed } from './ui/refresh.js'
 import { mustSignIn, onSync, startSync } from './sync.js'
 import { signInView } from './ui/account.js'
 import { recordSheet } from './ui/record.js'
@@ -52,6 +53,55 @@ let round = 0
 let shownDay = dayKey()
 let atDoor = false
 
+// ---- Which way a page slides in: from the right going on, from the left going back.
+type Place = { hash: string; tab: number; month: string; back?: string; door: boolean }
+let here: Place | null = null
+const trail: string[] = []
+/** The phone's own back gesture already moved the page. */
+let swiped = false
+addEventListener('popstate', (event) => (swiped = (event as { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true))
+
+const placeOf = (view: View): Place => {
+  const hash = location.hash.length > 2 ? location.hash : '#/'
+  return { hash, tab: tabs.findIndex((t) => t.name === view.tab), month: hash.split('/')[2] ?? dayKey().slice(0, 7), back: view.back?.href, door: view.door === true }
+}
+function wayTo(to: Place): 'on' | 'back' {
+  const from = here
+  const returning = trail.at(-2) === to.hash
+  if (returning) trail.pop()
+  else if (trail.at(-1) !== to.hash) trail.push(to.hash)
+  if (!from) return 'on'
+  if (from.door !== to.door) return to.door ? 'back' : 'on'
+  if (from.back === to.hash) return 'back'
+  if (from.back || to.back) return returning ? 'back' : to.back ? 'on' : to.tab < from.tab ? 'back' : 'on'
+  if (from.tab === to.tab) return to.month < from.month ? 'back' : 'on'
+  return to.tab < from.tab ? 'back' : 'on'
+}
+
+/** The old page leaves on one side while the new one comes in from the other. The tab bar stays put. */
+function slide(way: 'on' | 'back', change: () => void) {
+  const { top, left, width } = page.getBoundingClientRect()
+  const old = page.cloneNode(true) as HTMLElement
+  old.classList.add('passing')
+  old.inert = true
+  old.setAttribute('aria-hidden', 'true')
+  // Two radio buttons with one name would switch each other off.
+  for (const input of old.querySelectorAll('input')) input.removeAttribute('name')
+  Object.assign(old.style, { top: `${top}px`, left: `${left}px`, width: `${width}px` })
+  document.documentElement.dataset.way = way
+  change()
+  page.before(old)
+  const side = way === 'on' ? 100 : -100
+  const timing = { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+  const coming = page.animate([{ transform: `translateX(${side}vw)` }, { transform: 'none' }], timing)
+  old.animate([{ transform: 'none' }, { transform: `translateX(${-side}vw)` }], { ...timing, fill: 'forwards' })
+  // A phone that draws slowly must not be left with the page half-way.
+  setTimeout(() => {
+    old.remove()
+    coming.cancel()
+  }, timing.duration)
+}
+
 async function show(moved: boolean) {
   const mine = ++round
   if (moved) stopPlaying()
@@ -63,6 +113,16 @@ async function show(moved: boolean) {
     view = brokenView()
   }
   if (mine !== round) return
+  const to = placeOf(view)
+  const way = moved ? wayTo(to) : 'on'
+  const slides = moved && here && here.hash !== to.hash && !swiped && !still() && !document.hidden
+  here = to
+  swiped = false
+  if (slides) slide(way, () => draw(view, moved))
+  else draw(view, moved)
+}
+
+function draw(view: View, moved: boolean) {
   shownDay = dayKey()
   const y = scrollY
   title.textContent = view.title
@@ -128,6 +188,8 @@ async function start() {
   // If the diary cannot open, the first page says so in plain words.
   await loadLook().catch((error) => console.error('Design could not load', error))
   await show(false)
+  trail.push(here?.hash ?? '#/')
+  sayRefreshed()
   try {
     const lost = await unfinishedRecording()
     if (lost && lost.seconds >= 1) {

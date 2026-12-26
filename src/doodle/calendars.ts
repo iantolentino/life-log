@@ -4,7 +4,8 @@ import type { Scene } from '../scene/parts.js'
 import { act, actOf } from './acts.js'
 import { doodle } from './draw.js'
 import type { Calendar, Character } from './look.js'
-import { ink, seedOf, shaky } from './pen.js'
+import { seedOf } from '../seed.js'
+import { ink, shaky } from './pen.js'
 
 export type Cell = { key: string; day: number; scene: Scene | null; favorite: boolean; today: boolean; future: boolean }
 type Child = Node | string | null | false

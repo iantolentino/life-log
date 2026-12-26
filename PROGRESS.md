@@ -2,12 +2,18 @@
 
 ## Now
 
-Version 0.3 (2026-12-26): accounts, online copy, feelings, tablets.
+Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 
 - **Name:** the user asked for "Lifelog" instead of "Kwento" in the app and the tab. Internal names (`kwento` storage, `KWENTO-BACKUP-1`, cookies) stay, because changing them would hide saved diaries.
 - **Feelings:** weather, mood and emotions can be picked while writing or editing. All optional. A choice wins over the AI (`src/scene/feel.ts`).
 - **Accounts:** Settings, Accounts. Each account has its own storage on the phone (`src/accounts.ts`). Switching reloads the page. There is no password between accounts on one phone, and the app says so.
 - **Online copy:** Settings, Online copy. Words, moods and doodles are copied to Postgres. Recordings are not. `src/sync.ts` sends changes when it can, `server/diary.ts` keeps the latest change of each entry.
+- **New look (0.5, 2026-12-26):** Light or Dark in Settings (`theme()` in `src/ui/theme.ts`, kept per phone), green save / gray cancel / red delete buttons, past 6 days on Today, share the week or month as a picture (`src/ui/share.ts`, drawn on a canvas, titles only if switched on), pages slide by direction (`slide` in `src/main.ts`), sheets rise from below, a clear sign-out question.
+- **Local copy for the user:** `LOCAL_DB=.local-db npx vite preview --port 4180`. `LOCAL_DB` keeps its accounts after a restart. The folder is not in git.
+- **Log in page:** Register and Forgot password below, an eye to show the password, and an email check with "Did you mean" (`src/email.ts`).
+- **Several logs in one day:** the AI reads them all, writes one short summary and picks one doodle (`src/ai/prompt.ts`). The summary stays on the phone that made it (`Day.summary`), because the database has no place for it. It is shown only while it matches the words (`wordsOf`). Without a key the titles are joined instead.
+- **Open another day** is a small calendar to tap. The backup reminder is in Settings.
+- **Refresh the app** in Settings clears the saved app files and loads the live version (`src/ui/refresh.ts`). The diary, keys and login stay. It does nothing without internet.
 - **Sign-in first (0.4, 2026-12-26):** nothing opens before signing in (`mustSignIn` in `src/sync.ts`, checked in `src/main.ts`). A signed-in phone stays signed in and opens offline. Another email on the same phone always gets its own diary.
 - **Midnight:** the page moves to the new day, month and year by itself. New entries always use the phone's own date.
 - **Tablets:** from 46rem wide, tabs on the left and the doodle beside the words.
@@ -58,6 +64,7 @@ An email when the password changes was asked for as optional. It needs an email 
 
 | Date | Tried | What happened | Instead |
 |---|---|---|---|
+| 2026-12-26 | Sliding pages with the browser's View Transitions | The Safari engine crashed at sign-in | `slide` in `src/main.ts` moves a copy of the old page |
 | 2026-12-25 | Fixed NVIDIA model names from its docs | All six were switched off | `api/nvidia.ts` reads the live list and tries the next one |
 | 2026-12-25 | Calling NVIDIA straight from the page | NVIDIA does not allow it | The relay in `api/nvidia.ts` |
 | 2026-12-26 | Offline mode with plain cache matching | App opened blank, because of the `Vary` header | `ignoreVary: true` in `src/sw.js` |

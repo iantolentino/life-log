@@ -21,8 +21,8 @@ export function feelPicker(start?: Feel) {
     h('div', { class: 'part', role: 'group', 'aria-label': title }, h('h3', {}, title), h('div', { class: kind }, ...buttons))
   const skies: Scene['weather'][] = ['sunny', 'cloudy', 'rain', 'windy']
   const el = h('section', { class: 'feel' }, h('p', { class: 'hint' }, 'You can skip all of these.'),
-    part('Weather', 'tiles', ...skies.map((w) => toggle(nice(w), 'tile', () => weather === w, () => (weather = weather === w ? null : w), weatherPicture(w)))),
+    part('Weather', 'tiles skies', ...skies.map((w) => toggle(nice(w), 'tile', () => weather === w, () => (weather = weather === w ? null : w), weatherPicture(w)))),
     part('Mood', 'tiles', ...MOODS.map((m) => toggle(nice(m), 'tile', () => mood === m, () => (mood = mood === m ? null : m), moodFace(m, look().character)))),
-    part('Emotions', 'chips', ...EMOTION_NAMES.map((e) => toggle(nice(e), 'chip', () => emotions.has(e), () => void (emotions.delete(e) || emotions.add(e))))))
+    part('Emotions', 'tiles chips', ...EMOTION_NAMES.map((e) => toggle(nice(e), 'chip', () => emotions.has(e), () => void (emotions.delete(e) || emotions.add(e))))))
   return { el, value: () => cleanFeel({ weather, mood, emotions: [...emotions] }) }
 }

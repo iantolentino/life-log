@@ -1,5 +1,6 @@
 import { align } from '../align.js'
 import { account } from '../accounts.js'
+import { newPicture } from '../ai/process.js'
 import { clock, length, longDay } from '../dates.js'
 import { deleteEntry, getAudio, patchEntry } from '../db.js'
 import { h } from '../dom.js'
@@ -31,6 +32,8 @@ export function entryCard(entry: Entry) {
     if (!(await confirmSheet('Delete this entry?', account().online ? 'The words and the recording will be gone for good, also from your online copy.' : 'The words and the recording will be gone for good.', 'Delete entry'))) return
     stopPlaying()
     await deleteEntry(entry.id)
+    // The day is told by what is left.
+    void newPicture(entry.day)
     toast('Entry deleted.')
   }
 
@@ -42,8 +45,8 @@ export function entryCard(entry: Entry) {
     entry.text ? words : null,
     entry.feel ? h('p', { class: 'tags' }, ...feelWords(entry.feel).map((w) => h('span', {}, w))) : null,
     h('div', { class: 'row end' },
-      h('button', { class: 'quiet', type: 'button', onClick: () => editSheet(entry) }, icon('pen'), 'Edit'),
-      h('button', { class: 'quiet danger', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
+      h('button', { class: 'pill cancel', type: 'button', onClick: () => editSheet(entry) }, icon('pen'), 'Edit'),
+      h('button', { class: 'pill delete', type: 'button', onClick: remove }, icon('bin'), 'Delete')))
 }
 
 function voicePlayer(entry: Entry, times: (number | null)[], spans: (HTMLElement | null)[], words: HTMLElement) {
