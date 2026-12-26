@@ -18,7 +18,7 @@ Version 0.5 (2026-12-26): log in first, light and dark, sharing, day summary.
 - **Tablet**: the side menu stands in the middle, and the top row ends where the cards end.
 - **After 12 hours away**, someone logged in sees the icon for 2 seconds (`src/ui/greet.ts`). Not on shorter breaks, not on the log in page.
 - **The AI sums up first**, then names the entry, then picks the doodle (`src/ai/prompt.ts`). It is told what each choice draws. The summary only shows on days with several logs. Not yet tried with a real key.
-- **Open selected date** is a small calendar to tap. The backup reminder is in Settings.
+- **Open selected date** is a small calendar to tap. The backup reminder is on the Backup page only. The story count stands above the calendar.
 - **Shared AI key** (approved by the user on 2026-12-26, with the new table `shared_keys` and `KEY_SECRET` in Vercel): one account shares a key and every account can use it through `api/ai.ts`. It is locked with `KEY_SECRET` (`server/keys.ts`) and never sent back. A user's own key is used first. If `KEY_SECRET` changes, shared keys must be added again. Design, theme and font are never shared.
 - **Find** lists 7 entries, then 7 more with each "Show more". The favorites switch is at the top right.
 - **Refresh the app** in Settings clears the saved app files and loads the live version (`src/ui/refresh.ts`). The diary, keys and login stay. It does nothing without internet.

@@ -362,6 +362,8 @@ textarea { resize: vertical; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
   .side, .rest { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
   .side { position: sticky; top: 1.5rem; }
+  /* The words start level with the doodle beside them, not with the title. */
+  .rest { margin-top: 3.5rem; }
   .stage { width: min(100%, 27rem); }
   main > [class^='c-'] { max-width: 27rem; zoom: 1.4; }
   .designs { grid-template-columns: repeat(4, minmax(0, 1fr)); }

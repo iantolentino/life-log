@@ -49,7 +49,7 @@ function backupHint(last: string | null, count: number) {
   const days = last ? (Date.now() - Date.parse(last)) / 86_400_000 : Infinity
   if (days < 14 || count < 5) return null
   return h('aside', { class: 'note' }, h('strong', {}, last ? 'Time for a new backup' : 'Your diary has no backup yet'),
-    h('p', {}, 'Your recordings live only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'), h('a', { href: '#/settings/backup' }, 'Back up now'))
+    h('p', {}, 'Your recordings live only on this phone. Save a copy to Files so a lost phone doesn’t mean a lost diary.'))
 }
 
 async function main(): Promise<View> {
@@ -60,7 +60,6 @@ async function main(): Promise<View> {
     nodes: [
       h('a', { class: 'group who-row', href: '#/settings/online' },
         h('span', { class: 'row-text' }, h('strong', {}, account().email ?? ''), h('span', { class: 'hint' }, 'Logged in')), icon('next')),
-      backupHint(settings.lastBackupAt, count),
       h('a', { class: 'group design-row', href: '#/settings/design' }, h('span', { class: 'thumb' }, doodle(CUP, 'settings', { who: look().character })),
         h('span', { class: 'row-text' }, h('strong', {}, 'Design'), h('span', { class: 'hint' }, designOf(look())?.name ?? 'Your own mix')), icon('next')),
       group('Writing down your voice',
@@ -292,6 +291,7 @@ const languageView = (settings: Settings): View => ({
 
 async function backupView(settings: Settings): Promise<View> {
   const count = await countEntries()
+  const hint = backupHint(settings.lastBackupAt, count)
   const last = h('p', { class: 'under' }, settings.lastBackupAt ? `Last backup: ${longDay(dayKey(new Date(settings.lastBackupAt)))}` : 'No backup saved yet.')
   const file = h('input', { type: 'file', class: 'hidden', tabindex: -1, 'aria-hidden': 'true' })
   file.addEventListener('change', async () => {
@@ -317,6 +317,7 @@ async function backupView(settings: Settings): Promise<View> {
         if (!(await giveFile(blob, `lifelog-${dayKey()}.lifelog`))) return
         await saveSettings({ lastBackupAt: new Date().toISOString() })
         last.textContent = `Last backup: ${longDay(dayKey())}`
+        hint?.remove()
         sheet.close()
       }, 'main save'),
     ])
@@ -324,7 +325,8 @@ async function backupView(settings: Settings): Promise<View> {
   return {
     title: 'Backup', tab: 'settings', back: HOME,
     nodes: [
-      h('p', {}, 'Recordings live only on this phone. A backup holds every entry, recording and doodle, but not your keys or design.'), saveCopy, last,
+      hint,
+      h('p', {}, `${hint ? '' : 'Recordings live only on this phone. '}A backup holds every entry, recording and doodle, but not your keys or design.`), saveCopy, last,
       h('div', { class: 'group' }, h('button', { class: 'item', type: 'button', onClick: () => file.click() }, 'Open a backup'),
         actionButton('Save only the words as a text file', 'Getting it ready…', async () => void (await giveFile(await makeText(), `lifelog-${dayKey()}.txt`)), 'item')), file,
     ],

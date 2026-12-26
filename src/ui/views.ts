@@ -100,8 +100,9 @@ export async function monthView(month: string): Promise<View> {
       h('button', { class: 'quiet', type: 'button', onClick: () => otherDaySheet(month) }, icon('month'), 'Open selected date'),
     ],
     nodes: [
+      days.length > 0 && h('p', { class: 'date' }, `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story`),
       days.length || showsAll ? calendar(kind, look().character, cells, first.getDay()) : h('div', { class: 'stage small' }, doodle(pickScene('', new Date()), month, { who: look().character, size: 'm', moving: true, alone: true })),
-      h('p', { class: 'hint center' }, days.length ? `${days.length} ${days.length === 1 ? 'day' : 'days'} with a story` : month === today.slice(0, 7) ? 'No entries yet this month. Your first doodle will show up here.' : 'No entries in this month.'),
+      !days.length && h('p', { class: 'hint center' }, month === today.slice(0, 7) ? 'No entries yet this month. Your first doodle will show up here.' : 'No entries in this month.'),
     ],
   }
 }
@@ -129,7 +130,7 @@ const PAGE = 7
 const search = { text: '', hearts: false, limit: PAGE }
 
 export async function findView(): Promise<View> {
-  const results = h('div', { 'aria-live': 'polite' })
+  const results = h('div', { class: 'stack', 'aria-live': 'polite' })
   let round = 0
   const run = async () => {
     const mine = ++round

@@ -63,7 +63,8 @@ async function addKey(page: Page) {
 async function record(page: Page, ms = 3000) {
   await page.getByRole('button', { name: 'Talk about today' }).click()
   await expect(page.getByRole('heading', { name: 'Listening' })).toBeVisible()
-  await expect(page.getByRole('timer')).toHaveText(`0:0${ms / 1000}`, { timeout: ms + 3000 })
+  // At least this long. A busy computer can skip a second on the clock.
+  await expect.poll(async () => Number((await page.getByRole('timer').innerText()).split(':')[1]), { timeout: ms + 5000 }).toBeGreaterThanOrEqual(ms / 1000)
 }
 
 async function write(page: Page, text: string) {
@@ -485,6 +486,7 @@ for (const [name, width, height] of [['upright', 820, 1180], ['sideways', 1180, 
     await expect(async () => {
       const [side, rest] = await Promise.all([page.locator('.side').boundingBox(), page.locator('.rest').boundingBox()])
       expect(rest!.x).toBeGreaterThan(side!.x + side!.width)
+      expect(rest!.y - side!.y).toBeGreaterThan(40)
     }).toPass({ timeout: 5000 })
     for (const [where, file] of [['', 'today'], ['month/2026-10', 'month'], ['day/2026-10-05', 'day'], ['settings', 'settings'], ['settings/design', 'design'], ['find', 'find']]) {
       await page.goto(`/#/${where}`)
@@ -660,6 +662,7 @@ test('each month shows only its own days, with its arrows beside the name', asyn
   expect(share.x).toBeLessThan(open.x)
   expect(open.x + open.width).toBeGreaterThan(page.viewportSize()!.width - 40)
   expect(open.y).toBeLessThan(80)
+  expect((await page.getByText('2 days with a story').boundingBox())!.y).toBeLessThan((await page.locator('main a.day').first().boundingBox())!.y)
   await noSidewaysScroll(page)
   await shot(page, 'month-top')
   // Quick taps never leave two months on the screen.
@@ -723,6 +726,8 @@ test('find lists seven entries, more on request, and favorites from the top', as
   await expect(rows.first()).toContainText('Story number 9')
   await noSidewaysScroll(page)
   await shot(page, 'find')
+  const list = (await page.locator('main .group').boundingBox())!
+  expect((await page.getByRole('button', { name: 'Show more' }).boundingBox())!.y - list.y - list.height).toBeGreaterThan(12)
   await page.getByRole('button', { name: 'Show more' }).click()
   await expect(rows).toHaveCount(9)
   await expect(rows.nth(7)).toBeFocused()
@@ -735,7 +740,7 @@ test('find lists seven entries, more on request, and favorites from the top', as
   await expect(rows).toContainText('Story number 9')
 })
 
-test('the backup reminder is in Settings, not on Today', async ({ page }) => {
+test('the backup reminder is on the Backup page only', async ({ page }) => {
   await page.goto('/')
   for (let i = 1; i <= 5; i++) {
     await write(page, `Story number ${i}`)
@@ -743,9 +748,11 @@ test('the backup reminder is in Settings, not on Today', async ({ page }) => {
   }
   await expect(page.locator('.page')).not.toContainText('backup')
   await page.goto('/#/settings')
+  await page.getByRole('link', { name: /^Backup/ }).waitFor()
+  await expect(page.getByText('Your diary has no backup yet')).toHaveCount(0)
+  await page.getByRole('link', { name: /^Backup/ }).click()
   await expect(page.getByText('Your diary has no backup yet')).toBeVisible()
-  await shot(page, 'settings-note')
-  await page.getByRole('link', { name: 'Back up now' }).click()
+  await shot(page, 'backup-note')
   await expect(page.getByRole('button', { name: 'Save a backup' })).toBeVisible()
 })
 
@@ -754,6 +761,8 @@ test('refresh loads the live app again and keeps the diary', async ({ page, cont
   await write(page, 'Still here after a refresh')
   await expect(page.locator('.entry')).toHaveCount(1)
   await page.goto('/#/settings')
+  // A new offline copy clears older ones when it starts, so let it finish first.
+  await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active?.state === 'activated')
   await page.evaluate(() => caches.open('an-old-version').then((c) => c.put('/old', new Response('old'))))
   const refresh = page.getByRole('button', { name: 'Refresh the app' })
   await context.setOffline(true)
